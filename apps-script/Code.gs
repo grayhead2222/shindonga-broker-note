@@ -31,15 +31,15 @@ const ID_PREFIX = { '계약': 'C', '매물': 'L', '고객': 'K', '상담기록':
 
 // ───────────────────────── 웹앱 진입점 ─────────────────────────
 /**
- * 같은 코드를 두 번 배포해서 씁니다.
- *  - 화면용 배포: 액세스 "나만"      → 구글 로그인한 본인만 앱 화면을 엽니다.
- *  - 팝업용 배포: 액세스 "모든 사용자" → ?api=phonebook&key=비밀키 요청에만 팝업 요약(읽기 전용)을 돌려줍니다.
- *    로그인하지 않은 사람에게는 화면과 데이터 수정 기능이 열리지 않습니다.
+ * 배포 1개(웹 앱 · 실행: 나 · 액세스: 모든 사용자)로 씁니다.
+ * 화면·조회·저장 모두 비밀키가 맞아야 열립니다. (시트 주인이 구글 로그인 상태로 열면 키 없이도 열림)
+ *   화면:     …/exec?key=비밀키
+ *   팝업 데이터: …/exec?api=phonebook&key=비밀키
  */
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.api === 'phonebook') return phonebookResponse_(p.key);
-  if (!isOwner_()) {
+  if (!isOwner_() && !keyOk_(p.key)) {
     return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">접근 권한이 없습니다.</p>');
   }
   return HtmlService.createHtmlOutputFromFile('Index')
@@ -50,17 +50,22 @@ function doGet(e) {
 }
 
 function isOwner_() {
-  return !!Session.getActiveUser().getEmail();
+  const me = Session.getActiveUser().getEmail();
+  return !!me && me === Session.getEffectiveUser().getEmail();
 }
-function assertOwner_() {
-  if (!isOwner_()) throw new Error('접근 권한이 없습니다.');
+function keyOk_(k) {
+  const stored = PropertiesService.getScriptProperties().getProperty('POPUP_KEY');
+  return !!stored && !!k && String(k) === stored;
+}
+function assertAccess_(k) {
+  if (!isOwner_() && !keyOk_(k)) throw new Error('접근 권한이 없습니다. 비밀키를 확인해 주세요.');
 }
 
 // 스프레드시트 메뉴
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('중개노트')
     .addItem('시트 구성 점검/생성', 'setup')
-    .addItem('팝업 비밀키 새로 만들기', 'createPopupKey')
+    .addItem('비밀키 새로 만들기', 'createPopupKey')
     .addToUi();
 }
 
@@ -102,8 +107,8 @@ function fillMissingIds_(sh, prefix) {
 }
 
 // ───────────────────────── 데이터 읽기 ─────────────────────────
-function getAll() {
-  assertOwner_();
+function getAll(key) {
+  assertAccess_(key);
   const out = {};
   Object.keys(HEADERS).forEach(name => { out[name] = readSheet_(name); });
   out.today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
@@ -138,8 +143,8 @@ function readSheet_(name) {
 /**
  * 레코드 저장. ID가 있는 시트는 ID로, 세대정보는 동+호로 찾아 수정하고 없으면 새로 추가합니다.
  */
-function saveRecord(sheetName, rec) {
-  assertOwner_();
+function saveRecord(key, sheetName, rec) {
+  assertAccess_(key);
   if (!HEADERS[sheetName]) throw new Error('알 수 없는 시트: ' + sheetName);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -165,8 +170,8 @@ function saveRecord(sheetName, rec) {
   }
 }
 
-function deleteRecord(sheetName, key) {
-  assertOwner_();
+function deleteRecord(authKey, sheetName, key) {
+  assertAccess_(authKey);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -264,7 +269,7 @@ function dailyDigest() {
 
 // ───────────────────────── 안드로이드 전화 팝업용 데이터 ─────────────────────────
 /**
- * 팝업용 비밀키를 새로 만듭니다. (메뉴: 중개노트 > 팝업 비밀키 새로 만들기)
+ * 비밀키를 새로 만듭니다. (메뉴: 중개노트 > 비밀키 새로 만들기)
  * 다시 실행하면 이전 키는 즉시 쓸 수 없게 됩니다. 새 키를 안드로이드 앱 설정에 넣어 주세요.
  */
 function createPopupKey() {
@@ -272,17 +277,16 @@ function createPopupKey() {
   let key = '';
   for (let i = 0; i < 32; i++) key += chars.charAt(Math.floor(Math.random() * chars.length));
   PropertiesService.getScriptProperties().setProperty('POPUP_KEY', key);
-  Logger.log('팝업 비밀키: ' + key);
+  Logger.log('비밀키: ' + key);
   try {
-    SpreadsheetApp.getUi().alert('팝업 비밀키 (안드로이드 앱 설정에 입력하세요)\n\n' + key);
+    SpreadsheetApp.getUi().alert('비밀키 (안드로이드 앱 설정에 입력하세요)\n\n' + key);
   } catch (e) {}
   return key;
 }
 
 function phonebookResponse_(key) {
-  const stored = PropertiesService.getScriptProperties().getProperty('POPUP_KEY');
   let body;
-  if (!stored || !key || String(key) !== stored) body = { ok: false, error: 'key' };
+  if (!keyOk_(key)) body = { ok: false, error: 'key' };
   else body = buildPhonebook_();
   return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(ContentService.MimeType.JSON);
 }

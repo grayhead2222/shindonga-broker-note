@@ -1,12 +1,10 @@
 package com.grayhead.brokernote;
 
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -185,19 +183,13 @@ public final class PopupManager {
         current = null;
     }
 
+    /** 앱 안의 중개노트 화면으로 이동 (query 예: "unit=5-1203", "q=01012345678") */
     static void openUi(Context c, String query) {
-        String base = Store.get(c, Store.UI_URL).trim();
-        if (base.isEmpty()) {
-            Toast.makeText(c, "앱 설정에서 화면 주소를 먼저 입력해 주세요", Toast.LENGTH_LONG).show();
-            return;
-        }
-        String url = base + (query == null || query.isEmpty() ? "" : (base.contains("?") ? "&" : "?") + query);
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent i = new Intent(c, MainActivity.class);
+        i.putExtra(MainActivity.EXTRA_QUERY, query);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         try { c.startActivity(i); }
-        catch (ActivityNotFoundException e) {
-            Toast.makeText(c, "브라우저를 열 수 없습니다", Toast.LENGTH_LONG).show();
-        }
+        catch (Exception e) { Toast.makeText(c, "앱을 열 수 없습니다", Toast.LENGTH_LONG).show(); }
     }
 
     static String formatPhone(String n) {

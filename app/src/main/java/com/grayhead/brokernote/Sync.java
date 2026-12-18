@@ -49,7 +49,7 @@ public final class Sync {
     static String runBlocking(Context c) throws Exception {
         String base = Store.get(c, Store.POPUP_URL).trim();
         String key = Store.getSecret(c, Store.POPUP_KEY).trim();
-        if (base.isEmpty() || key.isEmpty()) throw new Exception("팝업 데이터 주소와 비밀키를 먼저 입력해 주세요");
+        if (base.isEmpty() || key.isEmpty()) throw new Exception("설정에서 웹앱 주소와 비밀키를 먼저 입력해 주세요");
         String url = base + (base.contains("?") ? "&" : "?") + "api=phonebook&key=" + URLEncoder.encode(key, "UTF-8");
 
         String body = null;
@@ -72,7 +72,7 @@ public final class Sync {
             break;
         }
         if (body == null) throw new Exception("서버에서 응답을 받지 못했습니다");
-        if (body.trim().startsWith("<")) throw new Exception("팝업 데이터 주소가 맞는지 확인해 주세요 (\"모든 사용자\" 배포 주소여야 합니다)");
+        if (body.trim().startsWith("<")) throw new Exception("웹앱 주소가 맞는지, 배포 액세스가 \"모든 사용자\"인지 확인해 주세요");
 
         JSONObject json = new JSONObject(body);
         if (!json.optBoolean("ok")) {

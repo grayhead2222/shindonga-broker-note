@@ -22,8 +22,7 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class Store {
     private Store() {}
 
-    static final String UI_URL = "ui_url";
-    static final String POPUP_URL = "popup_url";
+    static final String POPUP_URL = "popup_url";   // 웹앱 주소 (화면·팝업 데이터 공용)
     static final String POPUP_KEY = "popup_key";
     static final String LAST_SYNC = "last_sync";
     static final String LAST_COUNT = "last_count";

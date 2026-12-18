@@ -165,8 +165,13 @@ const FORMS = {
 
 /* ═════════════ 데이터 통신 ═════════════ */
 const IS_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
+let KEY = null, LOC = {};   // 비밀키는 주소의 ?key= 로 받음
+function locParams(){
+  if (KEY !== null || !IS_GAS) return Promise.resolve();
+  return new Promise(res => google.script.url.getLocation(loc => { LOC = (loc && loc.parameter) || {}; KEY = LOC.key || ''; res(); }));
+}
 function call(fn, ...args){
-  if (IS_GAS) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
+  if (IS_GAS) return locParams().then(() => new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](KEY, ...args)));
   return Promise.resolve(Demo[fn](...args));
 }
 let DB = null, TODAY = null, VIEW = 'home', CUR_DONG = null, MAP_FILTER = '전체';
@@ -179,11 +184,9 @@ async function reload(){
     render();
     if (IS_GAS && !reload._linked) {   // 안드로이드 팝업에서 넘어온 바로가기 (?unit=5-1203 / ?q=번호)
       reload._linked = true;
-      google.script.url.getLocation(loc => {
-        const p = (loc && loc.parameter) || {};
-        if (p.unit) { const [d,h] = String(p.unit).split('-'); if (d && h) openUnit(d, h); }
-        else if (p.q) { VIEW = 'search'; Q = String(p.q); render(); }
-      });
+      const p = LOC;
+      if (p.unit) { const [d,h] = String(p.unit).split('-'); if (d && h) openUnit(d, h); }
+      else if (p.q) { VIEW = 'search'; Q = String(p.q); render(); }
     }
   }catch(e){ showErr(e); }
 }
