@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(10), dp(2), dp(4), dp(2));
         TextView title = new TextView(this);
-        title.setText("중개노트");
+        title.setText("신동아부동산");
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         title.setTypeface(Typeface.DEFAULT_BOLD);

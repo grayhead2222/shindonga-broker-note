@@ -75,7 +75,7 @@ public final class PopupManager {
 
         LinearLayout head = new LinearLayout(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView tag = text(c, "신동아 중개노트", 12, 0xFFFFFFFF, true);
+        TextView tag = text(c, "신동아부동산", 12, 0xFFFFFFFF, true);
         GradientDrawable tb = new GradientDrawable();
         tb.setColor(brand); tb.setCornerRadius(dp(c, 8));
         tag.setBackground(tb);

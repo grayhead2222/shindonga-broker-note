@@ -134,8 +134,8 @@ public class SettingsActivity extends Activity {
         root.setPadding(dp(16), dp(18), dp(16), dp(40));
         scroll.addView(root);
 
-        root.addView(tv("신동아 중개노트", 24, INK, true));
-        root.addView(tv("서빙고 신동아아파트 매물·계약 관리", 14, SUB, false));
+        root.addView(tv("신동아부동산", 24, INK, true));
+        root.addView(tv("서빙고 신동아아파트 매물·계약 관리 (설정)", 14, SUB, false));
 
         // ① 열기 + 동기화
         LinearLayout main = card(root, null);
