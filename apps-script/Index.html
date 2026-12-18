@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>신동아 중개노트</title>
+<style>
+:root{
+  --bg:#f4f5f7; --card:#fff; --ink:#1d2433; --sub:#6b7385; --line:#e3e6ec;
+  --brand:#1f4e8c; --brand2:#e8eef7;
+  --lease:#dbe8fb; --leaseInk:#1f4e8c;
+  --warn:#ffe7c2; --warnInk:#9a5b00;
+  --due:#ffd4d1; --dueInk:#b42318;
+  --own:#eef0f3; --ownInk:#4b5263;
+  --empty:#fafafa;
+  --sale:#1e9e63;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;font-size:15px}
+header{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:12px 16px calc(12px);display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;font-weight:700;flex:1}
+header .sub{font-size:12px;opacity:.8}
+header button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:8px;padding:6px 10px;font-size:13px}
+main{padding:12px 12px 90px;max-width:1100px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:9px 0 8px;font-size:11px;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button .ic{font-size:19px;line-height:1}
+nav button.on{color:var(--brand);font-weight:700}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:6px}
+.card h2 .cnt{background:var(--brand2);color:var(--brand);border-radius:10px;padding:1px 8px;font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.stat{background:#fff;border-radius:12px;padding:10px 8px;text-align:center}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:11px;color:var(--sub)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}
+.row:first-of-type{border-top:0}
+.row .main{flex:1;min-width:0}
+.row .t{font-weight:600}
+.row .s{font-size:12px;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{font-size:11px;border-radius:10px;padding:2px 8px;white-space:nowrap;font-weight:600}
+.p-due{background:var(--due);color:var(--dueInk)} .p-warn{background:var(--warn);color:var(--warnInk)}
+.p-lease{background:var(--lease);color:var(--leaseInk)} .p-sale{background:#d5f2e4;color:#11603b}
+.p-gray{background:var(--own);color:var(--ownInk)}
+.empty{color:var(--sub);font-size:13px;padding:6px 2px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:#fff;border-radius:18px;padding:6px 12px;font-size:13px;white-space:nowrap}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+/* 객실현황형 그리드 */
+.gridwrap{overflow-x:auto;background:#fff;border-radius:14px;padding:8px 4px}
+table.grid{border-collapse:separate;border-spacing:3px;margin:0 auto}
+table.grid th{font-size:11px;color:var(--sub);font-weight:600;padding:0 4px}
+table.grid td.fl{font-size:11px;color:var(--sub);text-align:right;padding-right:4px;white-space:nowrap;position:sticky;left:0;background:#fff;z-index:2}
+.u{width:72px;height:56px;border-radius:9px;padding:5px 6px;position:relative;cursor:pointer;background:var(--empty);border:1px solid var(--line);font-size:11px;line-height:1.3;overflow:hidden}
+.u .ho{font-weight:700;font-size:12px}
+.u .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u .ex{font-size:10px;opacity:.85}
+.u.lease{background:var(--lease);border-color:#bcd2f3;color:var(--leaseInk)}
+.u.warn{background:var(--warn);border-color:#f5cf8f;color:var(--warnInk)}
+.u.due{background:var(--due);border-color:#f3a9a3;color:var(--dueInk)}
+.u.own{background:var(--own);color:var(--ownInk)}
+.u.dim{opacity:.25}
+.u .dot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--sale);box-shadow:0 0 0 2px #fff}
+.u.void{visibility:hidden}
+table.grid th.grp{font-size:13px;color:var(--ink);font-weight:700;border-radius:8px;padding:6px 4px}
+table.grid th.grp span{display:block;font-size:10px;color:var(--sub);font-weight:500}
+table.grid th.ln{font-size:11px;padding-bottom:2px}
+table.grid th.ln b{display:block;font-size:10px;color:var(--brand);font-weight:600}
+table.grid .gap{width:6px;min-width:6px;padding:0;border-left:2px dashed var(--line)}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--sub);margin:8px 2px 0}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+/* 모달 */
+.sheet-bg{position:fixed;inset:0;background:rgba(15,20,30,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
+.sheet-bg.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:18px}}
+.sheet .hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.sheet .hd h3{margin:0;font-size:17px;flex:1}
+.x{border:0;background:var(--bg);border-radius:50%;width:30px;height:30px;font-size:16px}
+.kv{display:grid;grid-template-columns:92px 1fr;gap:6px 10px;font-size:14px}
+.kv div:nth-child(odd){color:var(--sub)}
+.sec{margin-top:16px}
+.sec h4{font-size:13px;color:var(--sub);margin:0 0 6px;display:flex;align-items:center}
+.sec h4 .sp{flex:1}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px;font-size:14px}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.btn.sm{padding:4px 9px;font-size:12px;border-radius:8px}
+.btn.del{color:var(--dueInk)}
+a.tel{color:var(--brand);text-decoration:none;font-weight:600}
+form .f{margin-bottom:10px}
+form label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+form input,form select,form textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px;font-family:inherit;background:#fff}
+form textarea{min-height:70px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.search{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:15px;margin-bottom:10px}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#1d2433;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:80;display:none}
+.demo{background:#fff6d6;color:#7a5a00;font-size:12px;padding:8px 12px;border-radius:10px;margin-bottom:10px}
+.loading{text-align:center;color:var(--sub);padding:40px}
+.hist{font-size:13px;border-left:3px solid var(--line);padding:4px 0 4px 10px;margin:6px 0}
+.hist b{font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>신동아 중개노트<div class="sub" id="today"></div></h1>
+  <button onclick="reload()">새로고침</button>
+</header>
+<main id="view"><div class="loading">불러오는 중…</div></main>
+<nav id="nav">
+  <button data-v="home" class="on"><span class="ic">🏠</span>홈</button>
+  <button data-v="map"><span class="ic">🏢</span>단지현황</button>
+  <button data-v="list"><span class="ic">🏷️</span>매물</button>
+  <button data-v="client"><span class="ic">👥</span>고객</button>
+  <button data-v="search"><span class="ic">🔎</span>검색</button>
+</nav>
+<div class="sheet-bg" id="bg" onclick="if(event.target===this)closeSheet()"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═════════════ 설정 ═════════════ */
+const RENEW_WINDOW = 180;   // 갱신요구권 행사기간 시작(만료 6개월 전)
+const RENEW_DEADLINE = 60;  // 행사기간 종료(만료 2개월 전)
+const ACTIVE_LISTING = ['접수','광고중','협의중'];
+const OPTIONS = {
+  거래유형: ['월세','반전세','전세','매매'],
+  재계약상태: ['미확인','연락중','재계약예정','갱신권행사','퇴거예정','갱신완료','종료'],
+  갱신권사용: ['','미사용','사용'],
+  매물상태: ['접수','광고중','협의중','계약완료','보류','철회'],
+  고객구분: ['매수','전세','월세'],
+  고객상태: ['활성','보류','계약완료'],
+  거주형태: ['','자가','임대','공실'],
+  광고: ['','미등록','등록']
+};
+const FORMS = {
+  계약: [
+    ['동','dong'],['호','text'],['거래유형','sel:거래유형'],
+    ['임대인','text','임대인/매도인'],['임대인연락처','tel'],
+    ['임차인','text','임차인/매수인'],['임차인연락처','tel'],
+    ['보증금','num','보증금/매매가 (만원)'],['월세','num','월세 (만원)'],
+    ['계약일','date'],['잔금일','date'],['만료일','date'],
+    ['갱신권사용','sel:갱신권사용'],['재계약상태','sel:재계약상태'],['확인일','date'],['메모','area']
+  ],
+  매물: [
+    ['접수일','date'],['동','dong'],['호','text'],['거래유형','sel:거래유형'],
+    ['가격','num','희망가/보증금 (만원)'],['월세','num','월세 (만원)'],
+    ['의뢰인','text'],['의뢰인연락처','tel'],['입주가능일','date'],
+    ['상태','sel:매물상태'],['광고','sel:광고'],['메모','area']
+  ],
+  고객: [
+    ['등록일','date'],['이름','text'],['연락처','tel'],['구분','sel:고객구분'],
+    ['희망평형','text','예: 31, 45 (비우면 전체)'],['예산','num','최대 매매가/보증금 (만원)'],
+    ['월세한도','num','월세 한도 (만원)'],['입주희망일','date'],['상태','sel:고객상태'],['메모','area']
+  ],
+  세대정보: [
+    ['동','dong'],['호','text'],['평형','text'],['소유자','text'],['소유자연락처','tel'],
+    ['거주형태','sel:거주형태'],['메모','area']
+  ],
+  상담기록: [
+    ['일시','datetime'],['동','dong'],['호','text'],['대상','text','상대방 (예: 임차인 홍길동)'],['내용','area']
+  ]
+};
+
+/* ═════════════ 데이터 통신 ═════════════ */
+const IS_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
+function call(fn, ...args){
+  if (IS_GAS) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
+  return Promise.resolve(Demo[fn](...args));
+}
+let DB = null, TODAY = null, VIEW = 'home', CUR_DONG = null, MAP_FILTER = '전체';
+
+async function reload(){
+  try{
+    DB = await call('getAll');
+    TODAY = DB.today;
+    document.getElementById('today').textContent = TODAY + (IS_GAS ? '' : ' · 미리보기(가상 데이터)');
+    render();
+    if (IS_GAS && !reload._linked) {   // 안드로이드 팝업에서 넘어온 바로가기 (?unit=5-1203 / ?q=번호)
+      reload._linked = true;
+      google.script.url.getLocation(loc => {
+        const p = (loc && loc.parameter) || {};
+        if (p.unit) { const [d,h] = String(p.unit).split('-'); if (d && h) openUnit(d, h); }
+        else if (p.q) { VIEW = 'search'; Q = String(p.q); render(); }
+      });
+    }
+  }catch(e){ showErr(e); }
+}
+function showErr(e){ document.getElementById('view').innerHTML = `<div class="card">오류: ${esc(e && e.message || e)}</div>`; }
+
+/* ═════════════ 유틸 ═════════════ */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const key = (d,h) => `${String(d).replace(/동$/,'')}-${h}`;
+function days(dateStr){ if(!dateStr) return null; return Math.round((new Date(dateStr+'T00:00:00') - new Date(TODAY+'T00:00:00'))/86400000); }
+function won(v){ v = Number(v); if(!v) return ''; if(v>=10000){ const e=Math.floor(v/10000), m=v%10000; return e+'억'+(m?' '+m.toLocaleString():''); } return v.toLocaleString()+'만'; }
+function price(r){ const p = r['보증금'] ?? r['가격']; const m = Number(r['월세']); return (won(p)||'-') + (m ? ' / ' + m + '만' : ''); }
+function tel(n){ return n ? `<a class="tel" href="tel:${esc(String(n).replace(/[^0-9+]/g,''))}">${esc(n)}</a>` : '-'; }
+function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',1800); }
+function nowStr(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function dongName(d){ return String(d).replace(/동$/,'') + '동'; }
+
+/* ═════════════ 세대 상태 계산 ═════════════ */
+function currentContract(d,h){
+  const list = DB['계약'].filter(c => key(c['동'],c['호']) === key(d,h));
+  if(!list.length) return null;
+  list.sort((a,b)=> String(b['잔금일']||b['계약일']).localeCompare(String(a['잔금일']||a['계약일'])));
+  const latest = list[0];
+  if(latest['거래유형']==='매매') return latest;
+  if(latest['재계약상태']==='종료') return null;
+  const dd = days(latest['만료일']);
+  return (dd===null || dd >= -30) ? latest : null;
+}
+function unitInfo(d,h){ return DB['세대정보'].find(u => key(u['동'],u['호'])===key(d,h)) || null; }
+function unitListings(d,h){ return DB['매물'].filter(l => key(l['동'],l['호'])===key(d,h)); }
+function leaseStatus(c){
+  if(!c || c['거래유형']==='매매') return null;
+  const dd = days(c['만료일']);
+  if(['갱신완료'].includes(c['재계약상태'])) return 'lease';
+  if(dd!==null && dd <= RENEW_DEADLINE) return 'due';
+  if(dd!==null && dd <= RENEW_WINDOW) return 'warn';
+  return 'lease';
+}
+function unitState(d,h){
+  const c = currentContract(d,h), info = unitInfo(d,h);
+  const ls = leaseStatus(c);
+  const sale = unitListings(d,h).some(l => ACTIVE_LISTING.includes(l['상태']));
+  let cls = ls || ((c && c['거래유형']==='매매') || (info && info['거주형태']==='자가') ? 'own' : '');
+  let name = '';
+  if(c && c['거래유형']!=='매매') name = c['임차인'] || '';
+  else if(c) name = c['임차인'] || '';
+  else if(info) name = info['소유자'] || '';
+  return {c, info, cls, sale, name};
+}
+function dongs(){
+  return DB['동구성'].map(r=>{
+    const lines = String(r['라인']||'').split(/[,\s]+/).filter(Boolean).map(Number);
+    const ex = String(r['제외호수']||'').split(/[,\s]+/).filter(Boolean).map(String);
+    return {dong:String(r['동']).replace(/동$/,''), min:Number(r['최저층'])||1, max:Number(r['최고층'])||1, lines, ex, note:r['비고'], linePy:r['라인평형']||''};
+  }).sort((a,b)=> Number(a.dong)-Number(b.dong) || String(a.dong).localeCompare(String(b.dong)));
+}
+
+
+const pyNum = v => String(v??'').replace(/평/g,'').trim();
+/* 라인별 평형: 동구성 '라인평형'(예: 1-4:31,5-8:45) 우선, 없으면 세대정보에서 가장 많은 평형 */
+function linePy(D){
+  const m = {};
+  String(D.linePy||'').split(/[,\s]+/).filter(Boolean).forEach(seg=>{
+    const [r,py] = seg.split(':'); if(!py) return;
+    const [a,b] = r.split('-').map(Number); for(let l=a; l<=(b||a); l++) m[l]=pyNum(py);
+  });
+  D.lines.forEach(l=>{
+    if(m[l]) return;
+    const cnt = {};
+    DB['세대정보'].forEach(u=>{ if(String(u['동']).replace(/동$/,'')===D.dong && Number(u['호'])%100===l && u['평형']) { const k=pyNum(u['평형']); cnt[k]=(cnt[k]||0)+1; } });
+    const best = Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];
+    m[l] = best ? best[0] : '';
+  });
+  return m;
+}
+function unitPy(d,h){
+  const info = unitInfo(d,h); if(info && info['평형']) return pyNum(info['평형']);
+  const D = dongs().find(x=>x.dong===String(d).replace(/동$/,'')); if(!D) return '';
+  return linePy(D)[Number(h)%100] || '';
+}
+const PY_TINT = {'31':'#e3ecf8','45':'#e2f3e8','54':'#fcefdc','68':'#efe5f7'};
+
+/* ═════════════ 화면: 홈 ═════════════ */
+function viewHome(){
+  const leases = DB['계약'].filter(c => c['거래유형']!=='매매' && c['만료일'] && !['갱신완료','종료'].includes(c['재계약상태']))
+    .map(c => ({c, d:days(c['만료일'])}))
+    .filter(x => x.d!==null && x.d>=-30 && x.d<=RENEW_WINDOW+5)
+    .sort((a,b)=>a.d-b.d);
+  const due = leases.filter(x=>x.d<=RENEW_DEADLINE);
+  const win = leases.filter(x=>x.d>RENEW_DEADLINE);
+  const month = TODAY.slice(0,7);
+  const pays = DB['계약'].filter(c => String(c['잔금일']).slice(0,7)===month).sort((a,b)=>String(a['잔금일']).localeCompare(b['잔금일']));
+  const act = DB['매물'].filter(l=>ACTIVE_LISTING.includes(l['상태']));
+  const cli = DB['고객'].filter(k=>k['상태']!=='계약완료' && k['상태']!=='보류');
+  const logs = [...DB['상담기록']].sort((a,b)=>String(b['일시']).localeCompare(a['일시'])).slice(0,5);
+  const leaseCnt = DB['계약'].filter(c=>c['거래유형']!=='매매' && (days(c['만료일'])??-99)>=0).length;
+
+  const leaseRow = x => {
+    const c=x.c, st = c['재계약상태']||'미확인';
+    return `<div class="row" onclick="openUnit('${esc(c['동'])}','${esc(c['호'])}')">
+      <span class="pill ${x.d<=RENEW_DEADLINE?'p-due':'p-warn'}">${x.d<0?'만료 '+(-x.d)+'일':'D-'+x.d}</span>
+      <div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호 · ${esc(c['거래유형'])}</div>
+      <div class="s">임차인 ${esc(c['임차인']||'-')} · 만료 ${esc(c['만료일'])} · ${price(c)}</div></div>
+      <span class="pill ${st==='미확인'?'p-due':'p-gray'}">${esc(st)}</span></div>`;
+  };
+  return `
+  ${IS_GAS?'':'<div class="demo">미리보기 화면입니다. 이름·연락처·금액은 모두 가상 데이터이며, 실제 앱은 사장님 구글 시트의 자료로 표시됩니다.</div>'}
+  <div class="stats">
+    <div class="stat"><b>${leaseCnt}</b><span>임대 관리</span></div>
+    <div class="stat"><b style="color:var(--dueInk)">${due.length}</b><span>만료 임박</span></div>
+    <div class="stat"><b style="color:var(--sale)">${act.length}</b><span>진행 매물</span></div>
+    <div class="stat"><b>${cli.length}</b><span>대기 고객</span></div>
+  </div>
+  <div class="card"><h2>⏰ 만료 2개월 이내 <span class="cnt">${due.length}</span></h2>
+    ${due.length?due.map(leaseRow).join(''):'<div class="empty">해당 계약이 없습니다.</div>'}</div>
+  <div class="card"><h2>📞 갱신 협의 구간 (만료 6~2개월 전) <span class="cnt">${win.length}</span></h2>
+    ${win.length?win.map(leaseRow).join(''):'<div class="empty">해당 계약이 없습니다.</div>'}</div>
+  <div class="card"><h2>💰 이번 달 잔금·입주 <span class="cnt">${pays.length}</span></h2>
+    ${pays.length?pays.map(c=>`<div class="row" onclick="openUnit('${esc(c['동'])}','${esc(c['호'])}')">
+      <span class="pill p-lease">${esc(String(c['잔금일']).slice(5))}</span>
+      <div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호 · ${esc(c['거래유형'])}</div>
+      <div class="s">${esc(c['임대인']||'-')} → ${esc(c['임차인']||'-')} · ${price(c)}</div></div></div>`).join(''):'<div class="empty">이번 달 잔금 일정이 없습니다.</div>'}</div>
+  <div class="card"><h2>📝 최근 상담기록</h2>
+    ${logs.length?logs.map(g=>`<div class="row" onclick="openUnit('${esc(g['동'])}','${esc(g['호'])}')">
+      <div class="main"><div class="t">${g['동']?dongName(g['동'])+' '+esc(g['호'])+'호 · ':''}${esc(g['대상']||'')}</div>
+      <div class="s">${esc(g['일시'])} · ${esc(g['내용'])}</div></div></div>`).join(''):'<div class="empty">기록이 없습니다.</div>'}
+    <div class="btns"><button class="btn" onclick="openForm('상담기록',{일시:nowStr()})">+ 상담 기록</button></div></div>`;
+}
+
+/* ═════════════ 화면: 단지현황 (객실현황형) ═════════════ */
+function viewMap(){
+  const ds = dongs();
+  if(!ds.length) return `<div class="card">'동구성' 시트에 동·층·라인 정보를 먼저 입력해 주세요.</div>`;
+  if(!CUR_DONG || !ds.find(x=>x.dong===CUR_DONG)) CUR_DONG = ds[0].dong;
+  const D = ds.find(x=>x.dong===CUR_DONG);
+  const LP = linePy(D);
+  const groups = [];
+  D.lines.forEach(l=>{ const py=LP[l]||''; const g=groups[groups.length-1]; if(g && g.py===py) g.lines.push(l); else groups.push({py, lines:[l]}); });
+  const pys = [...new Set(groups.map(g=>g.py).filter(Boolean))];
+  const filters = ['전체','임대중','갱신협의','만료임박','매물','자가', ...pys.length>1 ? pys.map(p=>p+'평') : []];
+  const gapTd = tag => `<${tag} class="gap"></${tag}>`;
+  let head = '<tr><th class="fl"></th>' + groups.map((g,i)=>(i?gapTd('th'):'') +
+    `<th colspan="${g.lines.length}" class="grp" style="background:${PY_TINT[g.py]||'#eef0f3'}">${g.py?g.py+'평':'평형 미입력'}<span>${g.lines[0]}~${g.lines[g.lines.length-1]}호 · ${g.lines.length}라인</span></th>`).join('') + '</tr>';
+  head += '<tr><th class="fl"></th>' + groups.map((g,i)=>(i?gapTd('th'):'') + g.lines.map(l=>`<th class="ln">${l}호<b>${g.py?g.py+'평':''}</b></th>`).join('')).join('') + '</tr>';
+  let body = '';
+  let cnt = {lease:0,warn:0,due:0,sale:0,own:0,total:0};
+  for(let f=D.max; f>=D.min; f--){
+    body += `<tr><td class="fl">${f}F</td>`;
+    D.lines.forEach((l,idx)=>{
+      if(idx && LP[l]!==LP[D.lines[idx-1]]) body += gapTd('td');
+      const ho = String(f*100+l);
+      if(D.ex.includes(ho)){ body += `<td><div class="u void"></div></td>`; return; }
+      const s = unitState(D.dong, ho);
+      cnt.total++; if(s.cls) cnt[s.cls]=(cnt[s.cls]||0)+1; if(s.sale) cnt.sale++;
+      const match = MAP_FILTER==='전체' || (MAP_FILTER==='임대중'&&['lease','warn','due'].includes(s.cls)) ||
+        (MAP_FILTER==='갱신협의'&&s.cls==='warn') || (MAP_FILTER==='만료임박'&&s.cls==='due') ||
+        (MAP_FILTER==='매물'&&s.sale) || (MAP_FILTER==='자가'&&s.cls==='own') || (MAP_FILTER.endsWith('평')&&LP[l]+'평'===MAP_FILTER);
+      const ex = s.c && s.c['거래유형']!=='매매' && s.c['만료일'] ? '~'+String(s.c['만료일']).slice(2,7).replace('-','.') : (s.info&&s.info['평형']&&pyNum(s.info['평형'])!==LP[l]?pyNum(s.info['평형'])+'평':(s.info&&s.info['거주형태']||''));
+      body += `<td><div class="u ${s.cls} ${match?'':'dim'}" onclick="openUnit('${D.dong}','${ho}')">
+        ${s.sale?'<span class="dot"></span>':''}<div class="ho">${ho}</div><div class="nm">${esc(s.name)}</div><div class="ex">${esc(ex)}</div></div></td>`;
+    });
+    body += '</tr>';
+  }
+  return `
+  <div class="chips">${ds.map(x=>`<button class="chip ${x.dong===CUR_DONG?'on':''}" onclick="CUR_DONG='${x.dong}';render()">${x.dong}동</button>`).join('')}</div>
+  <div class="chips">${filters.map(x=>`<button class="chip ${x===MAP_FILTER?'on':''}" onclick="MAP_FILTER='${x}';render()">${x}</button>`).join('')}</div>
+  <div class="gridwrap"><table class="grid">${head}${body}</table></div>
+  <div class="legend">
+    <span><i style="background:var(--lease)"></i>임대중 ${cnt.lease||0}</span>
+    <span><i style="background:var(--warn)"></i>갱신협의(6~2개월) ${cnt.warn||0}</span>
+    <span><i style="background:var(--due)"></i>만료임박(2개월↓) ${cnt.due||0}</span>
+    <span><i style="background:var(--own)"></i>자가·매매 ${cnt.own||0}</span>
+    <span><i style="background:var(--sale);border-radius:50%"></i>매물 ${cnt.sale}</span>
+    <span>전체 ${cnt.total}세대</span>
+  </div>`;
+}
+
+/* ═════════════ 세대 상세 ═════════════ */
+function openUnit(d,h){
+  d = String(d).replace(/동$/,''); h = String(h);
+  const s = unitState(d,h);
+  const hist = DB['계약'].filter(c=>key(c['동'],c['호'])===key(d,h)).sort((a,b)=>String(b['잔금일']||b['계약일']).localeCompare(String(a['잔금일']||a['계약일'])));
+  const lst = unitListings(d,h).sort((a,b)=>String(b['접수일']).localeCompare(a['접수일']));
+  const logs = DB['상담기록'].filter(g=>key(g['동'],g['호'])===key(d,h)).sort((a,b)=>String(b['일시']).localeCompare(a['일시']));
+  const info = s.info || {};
+  const c = s.c;
+  let cur = '<div class="empty">현재 진행 중인 계약이 없습니다.</div>';
+  if(c){
+    const dd = days(c['만료일']);
+    cur = `<div class="kv">
+      <div>거래유형</div><div><b>${esc(c['거래유형'])}</b> · ${price(c)}</div>
+      <div>${c['거래유형']==='매매'?'매도인':'임대인'}</div><div>${esc(c['임대인']||'-')} ${tel(c['임대인연락처'])}</div>
+      <div>${c['거래유형']==='매매'?'매수인':'임차인'}</div><div>${esc(c['임차인']||'-')} ${tel(c['임차인연락처'])}</div>
+      <div>계약/잔금</div><div>${esc(c['계약일']||'-')} / ${esc(c['잔금일']||'-')}</div>
+      ${c['거래유형']!=='매매'?`<div>만료일</div><div>${esc(c['만료일']||'-')} ${dd!==null?`<span class="pill ${dd<=RENEW_DEADLINE?'p-due':dd<=RENEW_WINDOW?'p-warn':'p-lease'}">${dd<0?'만료 '+(-dd)+'일 지남':'D-'+dd}</span>`:''}</div>
+      <div>갱신권</div><div>${esc(c['갱신권사용']||'-')}</div>
+      <div>재계약</div><div><b>${esc(c['재계약상태']||'미확인')}</b> ${c['확인일']?'('+esc(c['확인일'])+' 확인)':''}</div>`:''}
+      ${c['메모']?`<div>메모</div><div>${esc(c['메모'])}</div>`:''}
+    </div>
+    ${c['거래유형']!=='매매'?`<div class="btns">${['연락중','재계약예정','갱신권행사','퇴거예정','갱신완료'].map(x=>`<button class="btn sm" onclick="setRenew('${esc(c.ID)}','${x}')">${x}</button>`).join('')}</div>`:''}`;
+  }
+  const html = `
+  <div class="hd"><h3>${d}동 ${h}호 ${unitPy(d,h)?'· '+esc(unitPy(d,h))+'평':''}</h3><button class="x" onclick="closeSheet()">✕</button></div>
+  <div class="sec"><h4>세대 정보<span class="sp"></span><button class="btn sm" onclick='openForm("세대정보",${esc(JSON.stringify(Object.assign({동:d,호:h},info)))})'>수정</button></h4>
+    <div class="kv"><div>소유자</div><div>${esc(info['소유자']||'-')} ${tel(info['소유자연락처'])}</div>
+    <div>거주형태</div><div>${esc(info['거주형태']||'-')}</div>${info['메모']?`<div>메모</div><div>${esc(info['메모'])}</div>`:''}</div></div>
+  <div class="sec"><h4>현재 계약<span class="sp"></span>${c?`<button class="btn sm" onclick="editRec('계약','${esc(c.ID)}')">수정</button>`:''}</h4>${cur}</div>
+  <div class="sec"><h4>매물 (${lst.length})</h4>
+    ${lst.length?lst.map(l=>`<div class="hist" onclick="editRec('매물','${esc(l.ID)}')"><b>${esc(l['거래유형'])} ${price(l)}</b> · <span class="pill ${ACTIVE_LISTING.includes(l['상태'])?'p-sale':'p-gray'}">${esc(l['상태'])}</span><br>${esc(l['접수일'])} 접수 · ${esc(l['의뢰인']||'')} ${esc(l['메모']||'')}</div>`).join(''):'<div class="empty">없음</div>'}</div>
+  <div class="sec"><h4>계약 이력 (${hist.length})</h4>
+    ${hist.length?hist.map(x=>`<div class="hist" onclick="editRec('계약','${esc(x.ID)}')"><b>${esc(x['거래유형'])} ${price(x)}</b><br>${esc(x['임대인']||'-')} → ${esc(x['임차인']||'-')} · ${esc(x['잔금일']||x['계약일']||'')}${x['만료일']&&x['거래유형']!=='매매'?' ~ '+esc(x['만료일']):''}</div>`).join(''):'<div class="empty">없음</div>'}</div>
+  <div class="sec"><h4>상담기록 (${logs.length})</h4>
+    ${logs.length?logs.map(g=>`<div class="hist" onclick="editRec('상담기록','${esc(g.ID)}')"><b>${esc(g['일시'])}</b> ${esc(g['대상']||'')}<br>${esc(g['내용'])}</div>`).join(''):'<div class="empty">없음</div>'}</div>
+  <div class="btns">
+    <button class="btn pri" onclick="openForm('계약',{동:'${d}',호:'${h}',거래유형:'월세',재계약상태:'미확인'})">+ 계약</button>
+    <button class="btn" onclick="openForm('매물',{동:'${d}',호:'${h}',접수일:TODAY,상태:'접수'})">+ 매물</button>
+    <button class="btn" onclick="openForm('상담기록',{동:'${d}',호:'${h}',일시:nowStr()})">+ 상담</button>
+  </div>`;
+  showSheet(html);
+}
+async function setRenew(id, st){
+  const c = DB['계약'].find(x=>x.ID===id); if(!c) return;
+  const rec = {ID:id, 재계약상태:st, 확인일:TODAY};
+  await save('계약', rec, false);
+  openUnit(c['동'], c['호']);
+}
+
+/* ═════════════ 화면: 매물 ═════════════ */
+let LIST_FILTER = '진행중', LIST_TYPE = '전체';
+function viewList(){
+  let rows = DB['매물'].filter(l => LIST_FILTER==='전체' || (LIST_FILTER==='진행중' ? ACTIVE_LISTING.includes(l['상태']) : !ACTIVE_LISTING.includes(l['상태'])));
+  if(LIST_TYPE!=='전체') rows = rows.filter(l=>l['거래유형']===LIST_TYPE);
+  rows.sort((a,b)=>String(b['접수일']).localeCompare(a['접수일']));
+  return `
+  <div class="chips">${['진행중','종료','전체'].map(x=>`<button class="chip ${x===LIST_FILTER?'on':''}" onclick="LIST_FILTER='${x}';render()">${x}</button>`).join('')}
+    <span style="width:8px"></span>${['전체',...OPTIONS.거래유형].map(x=>`<button class="chip ${x===LIST_TYPE?'on':''}" onclick="LIST_TYPE='${x}';render()">${x}</button>`).join('')}</div>
+  <div class="card"><h2>매물 <span class="cnt">${rows.length}</span><span style="flex:1"></span><button class="btn sm pri" onclick="openForm('매물',{접수일:TODAY,상태:'접수',거래유형:'매매'})">+ 신규 의뢰</button></h2>
+  ${rows.length?rows.map(l=>{
+    const info = unitInfo(l['동'],l['호'])||{};
+    const m = matchClients(l).length;
+    return `<div class="row" onclick="openListing('${esc(l.ID)}')">
+      <span class="pill ${ACTIVE_LISTING.includes(l['상태'])?'p-sale':'p-gray'}">${esc(l['상태'])}</span>
+      <div class="main"><div class="t">${dongName(l['동'])} ${esc(l['호'])}호 · ${esc(l['거래유형'])} ${price(l)}</div>
+      <div class="s">${unitPy(l['동'],l['호'])?esc(unitPy(l['동'],l['호']))+'평 · ':''}${esc(l['접수일'])} 접수 · ${esc(l['의뢰인']||'')}${l['입주가능일']?' · 입주 '+esc(l['입주가능일']):''}${l['광고']==='등록'?' · 광고중':''}</div></div>
+      ${m?`<span class="pill p-lease">고객 ${m}</span>`:''}</div>`;}).join(''):'<div class="empty">매물이 없습니다.</div>'}</div>`;
+}
+function openListing(id){
+  const l = DB['매물'].find(x=>x.ID===id); if(!l) return;
+  const info = unitInfo(l['동'],l['호'])||{};
+  const ms = matchClients(l);
+  showSheet(`<div class="hd"><h3>${dongName(l['동'])} ${esc(l['호'])}호 ${esc(l['거래유형'])}</h3><button class="x" onclick="closeSheet()">✕</button></div>
+   <div class="kv"><div>가격</div><div><b>${price(l)}</b></div><div>평형</div><div>${unitPy(l['동'],l['호'])?esc(unitPy(l['동'],l['호']))+'평':'-'}</div>
+   <div>상태</div><div>${esc(l['상태'])} ${l['광고']?'· 광고 '+esc(l['광고']):''}</div><div>의뢰인</div><div>${esc(l['의뢰인']||'-')} ${tel(l['의뢰인연락처'])}</div>
+   <div>접수일</div><div>${esc(l['접수일']||'-')}</div><div>입주가능</div><div>${esc(l['입주가능일']||'-')}</div>${l['메모']?`<div>메모</div><div>${esc(l['메모'])}</div>`:''}</div>
+   <div class="btns">${OPTIONS.매물상태.map(x=>`<button class="btn sm ${x===l['상태']?'pri':''}" onclick="quickSet('매물','${esc(id)}','상태','${x}')">${x}</button>`).join('')}</div>
+   <div class="sec"><h4>조건 맞는 고객 (${ms.length})</h4>${ms.length?ms.map(k=>`<div class="hist">${esc(k['이름'])} ${tel(k['연락처'])} · ${esc(k['구분'])} 예산 ${won(k['예산'])||'-'}${k['월세한도']?' / 월 '+k['월세한도']+'만':''}${k['희망평형']?' · '+esc(k['희망평형'])+'평':''}</div>`).join(''):'<div class="empty">없음</div>'}</div>
+   <div class="btns"><button class="btn pri" onclick="editRec('매물','${esc(id)}')">수정</button><button class="btn" onclick="openUnit('${esc(l['동'])}','${esc(l['호'])}')">세대 보기</button></div>`);
+}
+async function quickSet(sheet,id,field,val){ await save(sheet,{ID:id,[field]:val},false); if(sheet==='매물') openListing(id); }
+
+/* ═════════════ 고객 & 매칭 ═════════════ */
+const TYPE_MAP = {매수:['매매'], 전세:['전세'], 월세:['월세','반전세']};
+function pyeongOk(want, unitPy){
+  if(!want) return true; if(!unitPy) return true;
+  return String(want).split(/[,\s/]+/).filter(Boolean).some(w=>String(unitPy).replace(/평/,'')===w.replace(/평/,''));
+}
+function matchOk(k,l){
+  if(!(TYPE_MAP[k['구분']]||[]).includes(l['거래유형'])) return false;
+  if(k['예산'] && Number(l['가격']) > Number(k['예산'])) return false;
+  if(k['월세한도'] && Number(l['월세']) > Number(k['월세한도'])) return false;
+  const info = unitInfo(l['동'],l['호'])||{};
+  return pyeongOk(k['희망평형'], unitPy(l['동'],l['호']));
+}
+function matchClients(l){ if(!ACTIVE_LISTING.includes(l['상태'])) return []; return DB['고객'].filter(k=>k['상태']==='활성' && matchOk(k,l)); }
+function matchListings(k){ return DB['매물'].filter(l=>ACTIVE_LISTING.includes(l['상태']) && matchOk(k,l)); }
+let CLIENT_FILTER='활성';
+function viewClient(){
+  const rows = DB['고객'].filter(k=>CLIENT_FILTER==='전체'||k['상태']===CLIENT_FILTER).sort((a,b)=>String(b['등록일']).localeCompare(a['등록일']));
+  return `<div class="chips">${['활성','보류','계약완료','전체'].map(x=>`<button class="chip ${x===CLIENT_FILTER?'on':''}" onclick="CLIENT_FILTER='${x}';render()">${x}</button>`).join('')}</div>
+  <div class="card"><h2>고객 <span class="cnt">${rows.length}</span><span style="flex:1"></span><button class="btn sm pri" onclick="openForm('고객',{등록일:TODAY,상태:'활성',구분:'매수'})">+ 고객</button></h2>
+  ${rows.length?rows.map(k=>{const m=matchListings(k).length; return `<div class="row" onclick="openClient('${esc(k.ID)}')">
+   <span class="pill p-gray">${esc(k['구분'])}</span><div class="main"><div class="t">${esc(k['이름'])}</div>
+   <div class="s">예산 ${won(k['예산'])||'-'}${k['월세한도']?' / 월 '+k['월세한도']+'만':''}${k['희망평형']?' · '+esc(k['희망평형'])+'평':''}${k['입주희망일']?' · 입주 '+esc(k['입주희망일']):''}</div></div>
+   ${m?`<span class="pill p-sale">매물 ${m}</span>`:''}</div>`;}).join(''):'<div class="empty">고객이 없습니다.</div>'}</div>`;
+}
+function openClient(id){
+  const k = DB['고객'].find(x=>x.ID===id); if(!k) return;
+  const ms = matchListings(k);
+  showSheet(`<div class="hd"><h3>${esc(k['이름'])} · ${esc(k['구분'])}</h3><button class="x" onclick="closeSheet()">✕</button></div>
+   <div class="kv"><div>연락처</div><div>${tel(k['연락처'])}</div><div>예산</div><div>${won(k['예산'])||'-'}${k['월세한도']?' / 월 '+k['월세한도']+'만':''}</div>
+   <div>희망평형</div><div>${esc(k['희망평형']||'무관')}</div><div>입주희망</div><div>${esc(k['입주희망일']||'-')}</div><div>상태</div><div>${esc(k['상태'])}</div>${k['메모']?`<div>메모</div><div>${esc(k['메모'])}</div>`:''}</div>
+   <div class="sec"><h4>조건 맞는 매물 (${ms.length})</h4>${ms.length?ms.map(l=>`<div class="hist" onclick="openListing('${esc(l.ID)}')"><b>${dongName(l['동'])} ${esc(l['호'])}호</b> ${esc(l['거래유형'])} ${price(l)} · ${esc(l['상태'])}</div>`).join(''):'<div class="empty">없음</div>'}</div>
+   <div class="btns"><button class="btn pri" onclick="editRec('고객','${esc(id)}')">수정</button>
+   <button class="btn" onclick="openForm('상담기록',{일시:nowStr(),대상:'고객 ${esc(k['이름'])}'})">+ 상담</button></div>`);
+}
+
+/* ═════════════ 검색 ═════════════ */
+let Q='';
+/* 입력창은 그대로 두고 결과 영역만 다시 그림 (키보드 유지) */
+function viewSearch(){
+  return `<input id="q" class="search" type="search" enterkeyhint="search" autocomplete="off" placeholder="이름, 연락처, 동호수(예: 5동 1203) 검색" value="${esc(Q)}" oninput="Q=this.value;updateSearch()"><div id="sres">${searchResults()}</div>`;
+}
+function updateSearch(){ const r=document.getElementById('sres'); if(r) r.innerHTML = searchResults(); }
+function unitRow(d,h){
+  const s = unitState(d,h), py = unitPy(d,h);
+  const tag = {lease:['p-lease','임대중'],warn:['p-warn','갱신협의'],due:['p-due','만료임박'],own:['p-gray','자가·매매']}[s.cls] || ['p-gray','세대'];
+  const sub = [py?py+'평':'', s.name, s.c&&s.c['거래유형']!=='매매'&&s.c['만료일']?'만료 '+s.c['만료일']:''].filter(Boolean).join(' · ');
+  return `<div class="row" onclick="openUnit('${esc(d)}','${esc(h)}')"><span class="pill ${tag[0]}">${tag[1]}</span><div class="main"><div class="t">${dongName(d)} ${esc(h)}호${s.sale?' <span class="pill p-sale">매물</span>':''}</div><div class="s">${esc(sub)||'&nbsp;'}</div></div></div>`;
+}
+function goDong(d){ CUR_DONG=String(d); MAP_FILTER='전체'; VIEW='map'; window.scrollTo(0,0); render(); }
+function searchResults(){
+  const raw = Q.trim();
+  if(!raw) return '<div class="empty">예: 5동, 5동11, 5동1203, 5-1203, 홍길동, 010-1234</div>';
+  const q = raw.replace(/[\s\-.]/g,'');           // 띄어쓰기·하이픈 무시
+  const LIMIT = 30;
+  const sec = (title, rows) => rows.length ? `<div class="card"><h2>${title} <span class="cnt">${rows.length}</span></h2>${rows.slice(0,LIMIT).join('')}${rows.length>LIMIT?`<div class="empty">외 ${rows.length-LIMIT}건 — 검색어를 더 입력해 주세요</div>`:''}</div>` : '';
+  let out = '';
+
+  // ① 동·호 검색: "5동", "5동11", "5동1203", "5동 1203호", "5-1203", "5 1203"
+  const m = raw.replace(/\s+/g,' ').match(/^(\d{1,2})\s*(?:동\s*(\d{0,4})\s*호?|[\s\-.]+(\d{1,4})\s*호?)$/);
+  if(m){
+    const d = m[1], hoPart = m[2] ?? m[3] ?? '';
+    const D = dongs().find(x=>x.dong===d);
+    if(D){
+      const all = [];
+      for(let f=D.max; f>=D.min; f--) D.lines.forEach(l=>{ const h=String(f*100+l); if(!D.ex.includes(h)) all.push(h); });
+      const units = hoPart ? all.filter(h=>h.startsWith(hoPart)) : [];
+      out += `<div class="card"><div class="row" onclick="goDong('${d}')"><span class="pill p-lease">동</span><div class="main"><div class="t">${d}동 단지현황 보기</div><div class="s">${all.length}세대 · 13층 격자 화면으로 이동</div></div></div></div>`;
+      if(hoPart) out += sec(`${d}동 ${hoPart}… 세대`, units.map(h=>unitRow(d,h)));
+      else {
+        const inDong = r => String(r['동']).replace(/동$/,'')===d;
+        const due = all.filter(h=>['warn','due'].includes(unitState(d,h).cls));
+        const sale = all.filter(h=>unitState(d,h).sale);
+        out += sec(`${d}동 만료 도래 세대`, due.map(h=>unitRow(d,h)));
+        out += sec(`${d}동 매물 세대`, sale.map(h=>unitRow(d,h)));
+        if(!due.length && !sale.length) out += '<div class="card"><div class="empty">이 동에는 만료 도래·매물 세대가 없습니다. 호수까지 입력하면 세대를 바로 찾습니다(예: '+d+'동11).</div></div>';
+      }
+      return out;
+    }
+    return `<div class="card"><div class="empty">${esc(d)}동은 동구성에 없습니다.</div></div>`;
+  }
+
+  // 숫자 1~2자리만 입력하면 해당 동 바로가기도 보여줌 (예: 5)
+  if(/^\d{1,2}$/.test(q) && dongs().find(x=>x.dong===q))
+    out += `<div class="card"><div class="row" onclick="goDong('${q}')"><span class="pill p-lease">동</span><div class="main"><div class="t">${q}동 단지현황 보기</div><div class="s">"${q}동"으로 입력하면 만료·매물 세대를 바로 보여 드립니다</div></div></div></div>`;
+  // ② 이름·연락처·메모 등 일반 검색 (띄어쓰기·하이픈 무시)
+  const norm = v => String(v??'').replace(/[\s\-.]/g,'');
+  const hit = o => Object.entries(o).some(([k,v])=>k!=='ID' && norm(v).includes(q));
+  const textOnly = !/^\d+$/.test(q);
+  const units = DB['세대정보'].filter(u=> textOnly ? hit(u) : (norm(u['호'])===q || norm(u['소유자연락처']).includes(q)));
+  out += sec('계약', DB['계약'].filter(hit).map(c=>`<div class="row" onclick="openUnit('${esc(c['동'])}','${esc(c['호'])}')"><span class="pill p-gray">${esc(c['거래유형'])}</span><div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호</div><div class="s">${esc(c['임대인']||'')} → ${esc(c['임차인']||'')} · ${esc(c['만료일']||c['잔금일']||'')}</div></div></div>`));
+  out += sec('세대', units.map(u=>unitRow(String(u['동']).replace(/동$/,''), String(u['호']))));
+  out += sec('매물', DB['매물'].filter(hit).map(l=>`<div class="row" onclick="openListing('${esc(l.ID)}')"><span class="pill p-sale">${esc(l['상태'])}</span><div class="main"><div class="t">${dongName(l['동'])} ${esc(l['호'])}호 · ${esc(l['거래유형'])} ${price(l)}</div><div class="s">${esc(l['의뢰인']||'')}</div></div></div>`));
+  out += sec('고객', DB['고객'].filter(hit).map(k=>`<div class="row" onclick="openClient('${esc(k.ID)}')"><span class="pill p-lease">${esc(k['구분'])}</span><div class="main"><div class="t">${esc(k['이름'])}</div><div class="s">${esc(k['연락처']||'')}</div></div></div>`));
+  out += sec('상담기록', DB['상담기록'].filter(hit).map(g=>`<div class="row" onclick="openUnit('${esc(g['동'])}','${esc(g['호'])}')"><span class="pill p-gray">상담</span><div class="main"><div class="t">${g['동']?dongName(g['동'])+' '+esc(g['호'])+'호 · ':''}${esc(g['대상']||'')}</div><div class="s">${esc(g['일시'])} · ${esc(g['내용'])}</div></div></div>`));
+  return out || '<div class="card"><div class="empty">결과가 없습니다.</div></div>';
+}
+
+/* ═════════════ 입력 폼 ═════════════ */
+function editRec(sheet,id){ const r = DB[sheet].find(x=>x.ID===id); if(r) openForm(sheet, r); }
+function openForm(sheet, rec){
+  rec = rec || {};
+  const ds = dongs();
+  const field = ([k,t,ph]) => {
+    const v = rec[k] ?? '';
+    const L = `<label>${esc(ph||k)}</label>`;
+    if(t==='dong') return `<div class="f">${L}<select name="${k}">${ds.map(x=>`<option ${String(v).replace(/동$/,'')===x.dong?'selected':''} value="${x.dong}">${x.dong}동</option>`).join('')}</select></div>`;
+    if(t.startsWith('sel:')) return `<div class="f">${L}<select name="${k}">${OPTIONS[t.slice(4)].map(o=>`<option ${String(v)===o?'selected':''} value="${o}">${o||'-'}</option>`).join('')}</select></div>`;
+    if(t==='area') return `<div class="f">${L}<textarea name="${k}">${esc(v)}</textarea></div>`;
+    const type = {date:'date',num:'number',tel:'tel',datetime:'datetime-local'}[t]||'text';
+    const val = t==='datetime' ? String(v).replace(' ','T') : v;
+    return `<div class="f">${L}<input name="${k}" type="${type}" ${t==='num'?'inputmode="numeric"':''} value="${esc(val)}"></div>`;
+  };
+  const fs = FORMS[sheet];
+  showSheet(`<div class="hd"><h3>${sheet} ${rec.ID||(sheet==='세대정보'&&unitInfo(rec['동'],rec['호']))?'수정':'추가'}</h3><button class="x" onclick="closeSheet()">✕</button></div>
+   <form id="frm" onsubmit="submitForm(event,'${sheet}','${esc(rec.ID||'')}')">${fs.map(field).join('')}
+   <div class="btns"><button class="btn pri" type="submit">저장</button>
+   ${rec.ID?`<button class="btn del" type="button" onclick="removeRec('${sheet}','${esc(rec.ID)}')">삭제</button>`:''}
+   <button class="btn" type="button" onclick="closeSheet()">취소</button></div></form>`);
+  if(sheet==='계약') autoEnd();
+}
+function autoEnd(){ // 잔금일 입력 시 만료일 자동(2년)
+  const f = document.getElementById('frm'); if(!f) return;
+  f.잔금일.addEventListener('change',()=>{
+    if(f.거래유형.value==='매매' || f.만료일.value || !f.잔금일.value) return;
+    const d = new Date(f.잔금일.value+'T00:00:00'); d.setFullYear(d.getFullYear()+2); d.setDate(d.getDate()-1);
+    const p=n=>String(n).padStart(2,'0'); f.만료일.value = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+  });
+}
+async function submitForm(e, sheet, id){
+  e.preventDefault();
+  const fd = new FormData(e.target); const rec = {};
+  fd.forEach((v,k)=>{ rec[k] = (k==='일시') ? String(v).replace('T',' ') : v; });
+  if(id) rec.ID = id;
+  if(rec['동']!==undefined && rec['호']!==undefined && !String(rec['호']).trim() && sheet!=='상담기록'){ toast('호수를 입력해 주세요'); return; }
+  await save(sheet, rec, true);
+  if(rec['동'] && rec['호']) openUnit(rec['동'], rec['호']); else closeSheet();
+}
+async function save(sheet, rec, msg){
+  try{
+    const saved = await call('saveRecord', sheet, rec);
+    // 로컬 반영
+    const arr = DB[sheet];
+    let i = -1;
+    if(saved.ID) i = arr.findIndex(x=>x.ID===saved.ID);
+    else i = arr.findIndex(x=>key(x['동'],x['호'])===key(saved['동'],saved['호']));
+    if(i>=0) arr[i] = Object.assign({}, arr[i], saved); else arr.push(saved);
+    if(msg!==false) toast('저장했습니다'); else toast('변경했습니다');
+    render();
+  }catch(err){ toast('저장 실패: '+(err.message||err)); throw err; }
+}
+async function removeRec(sheet,id){
+  if(!confirm('삭제할까요?')) return;
+  await call('deleteRecord', sheet, {ID:id});
+  DB[sheet] = DB[sheet].filter(x=>x.ID!==id);
+  closeSheet(); render(); toast('삭제했습니다');
+}
+
+/* ═════════════ 공통 ═════════════ */
+function showSheet(html){ document.getElementById('sheet').innerHTML = html; document.getElementById('bg').classList.add('on'); document.getElementById('sheet').scrollTop=0; }
+function closeSheet(){ document.getElementById('bg').classList.remove('on'); }
+function render(){
+  if(!DB) return;
+  const v = {home:viewHome, map:viewMap, list:viewList, client:viewClient, search:viewSearch}[VIEW];
+  if(VIEW==='search' && document.getElementById('q')) { updateSearch(); }
+  else document.getElementById('view').innerHTML = v();
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===VIEW));
+}
+document.getElementById('nav').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return; VIEW = b.dataset.v; window.scrollTo(0,0); render();
+});
+
+/* ═════════════ 미리보기용 가상 데이터 (구글 앱스크립트에서는 사용 안 함) ═════════════ */
+const Demo = (()=>{
+  const p=n=>String(n).padStart(2,'0');
+  const t = new Date(); const today = `${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}`;
+  const add = (days)=>{ const d=new Date(t); d.setDate(d.getDate()+days); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+  const fam='김이박최정강조윤장임한오서신권황안송류홍'.split(''), giv=['민준','서연','도윤','지우','하준','서윤','은우','지민','시우','수아','예준','하은','주원','지호','유진','현우'];
+  let seed=7; const rnd=()=>{ seed=(seed*9301+49297)%233280; return seed/233280; };
+  const nm=()=>fam[Math.floor(rnd()*fam.length)]+giv[Math.floor(rnd()*giv.length)];
+  const ph=()=>`010-${1000+Math.floor(rnd()*8999)}-${1000+Math.floor(rnd()*8999)}`;
+  const db = {'동구성':[],'세대정보':[],'계약':[],'매물':[],'고객':[],'상담기록':[],today};
+  const DONG8=[1,6,8,10,13,14], DONGS=[1,2,3,5,6,7,8,9,10,11,12,13,14,15,16];
+  DONGS.forEach(d=>db['동구성'].push({동:d,최저층:1,최고층:13,라인:DONG8.includes(d)?'1,2,3,4,5,6,7,8':'1,2,3,4,5,6',제외호수:'',비고:(DONG8.includes(d)?104:78)+'세대',라인평형:d===1?'1-6:31,7-8:45':''}));
+  const PYD={1:31,9:31,10:31,5:45,6:45,13:45,15:45,16:45,2:54,3:54,8:54,14:54,7:68,11:68,12:68}; const pyOf={}; DONGS.forEach(d=>{pyOf[d]=l=>(d===1&&l>=7)?45:PYD[d];});
+  let id=1;
+  db['동구성'].forEach(D=>{
+    const pyMap = new Proxy({}, {get:(_,l)=>pyOf[D.동](Number(l))});
+    const lines = String(D.라인).split(',').map(Number);
+    for(let f=1; f<=13; f++) for(const l of lines){
+      const ho=String(f*100+l), r=rnd();
+      db['세대정보'].push({동:D.동,호:ho,평형:pyMap[l],소유자:nm(),소유자연락처:ph(),거주형태:r<0.45?'자가':'임대',메모:''});
+      if(r>=0.45){
+        const type = rnd()<0.55?'전세':(rnd()<0.6?'월세':'반전세');
+        const end = add(Math.floor(rnd()*720)-20);
+        const s = new Date(end+'T00:00:00'); s.setFullYear(s.getFullYear()-2); s.setDate(s.getDate()+1);
+        const start = `${s.getFullYear()}-${p(s.getMonth()+1)}-${p(s.getDate())}`;
+        const dep = type==='전세' ? ({31:75000,45:112000,54:132000,68:146000})[pyMap[l]] : (type==='반전세'?50000:10000);
+        db['계약'].push({ID:'C'+(id++),동:D.동,호:ho,거래유형:type,임대인:db['세대정보'].at(-1).소유자,임대인연락처:db['세대정보'].at(-1).소유자연락처,
+          임차인:nm(),임차인연락처:ph(),보증금:dep,월세:type==='전세'?'':(type==='반전세'?200:(pyMap[l]===31?350:550)),
+          계약일:start,잔금일:start,만료일:end,갱신권사용:rnd()<0.3?'사용':'미사용',재계약상태:rnd()<0.6?'미확인':(rnd()<0.5?'연락중':'재계약예정'),확인일:'',메모:''});
+      }
+      if(rnd()<0.07){
+        const tp = rnd()<0.5?'매매':(rnd()<0.5?'전세':'월세');
+        db['매물'].push({ID:'L'+(id++),접수일:add(-Math.floor(rnd()*60)),동:D.동,호:ho,거래유형:tp,
+          가격: tp==='매매'?(pyMap[l]===31?370000:420000):(tp==='전세'?(pyMap[l]===31?95000:135000):10000),
+          월세: tp==='월세'?(pyMap[l]===31?380:580):'', 의뢰인:nm(),의뢰인연락처:ph(),입주가능일:add(Math.floor(rnd()*120)),
+          상태:['접수','광고중','협의중','광고중'][Math.floor(rnd()*4)],광고:rnd()<0.6?'등록':'미등록',메모:''});
+      }
+    }
+  });
+  db['계약'].push({ID:'C'+(id++),동:3,호:'803',거래유형:'매매',임대인:nm(),임대인연락처:ph(),임차인:nm(),임차인연락처:ph(),보증금:405000,월세:'',계약일:add(-20),잔금일:add(12),만료일:'',갱신권사용:'',재계약상태:'',확인일:'',메모:'중도금 완료'});
+  [['매수',420000,'',45],['매수',380000,'',31],['전세',100000,'',31],['월세',10000,400,'31'],['전세',140000,'','45'],['매수',450000,'','']].forEach(([g,b,m,py])=>
+    db['고객'].push({ID:'K'+(id++),등록일:add(-Math.floor(rnd()*40)),이름:nm(),연락처:ph(),구분:g,희망평형:py,예산:b,월세한도:m,입주희망일:add(Math.floor(rnd()*150)),상태:'활성',메모:''}));
+  for(let i=0;i<4;i++){ const c=db['계약'][Math.floor(rnd()*db['계약'].length)];
+    db['상담기록'].push({ID:'G'+(id++),일시:add(-i)+' 1'+i+':30',동:c.동,호:c.호,대상:'임대인 '+c.임대인,내용:['재계약 의사 확인 요청, 다음 주 회신 예정','보증금 증액 협의 중 (5% 이내)','퇴거 예정 — 매물 광고 준비','갱신 동의, 계약서 작성 일정 조율'][i]}); }
+  return {
+    getAll: ()=>JSON.parse(JSON.stringify(db)),
+    saveRecord: (sheet, rec)=>{ if(sheet!=='세대정보' && !rec.ID) rec.ID='N'+Date.now(); return rec; },
+    deleteRecord: ()=>true
+  };
+})();
+
+reload();
+</script>
+</body>
+</html>

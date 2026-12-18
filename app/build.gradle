@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.grayhead.brokernote'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.grayhead.brokernote'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // 개인용 앱: 업데이트 설치가 이어지도록 고정 서명 키를 씁니다 (비공개 저장소에만 보관)
+    signingConfigs {
+        release {
+            storeFile file('release.jks')
+            storePassword 'brokernote-2026'
+            keyAlias 'brokernote'
+            keyPassword 'brokernote-2026'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

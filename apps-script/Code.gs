@@ -1,0 +1,382 @@
+/**
+ * 신동아 중개노트 — 서빙고 신동아아파트 매물·계약 관리 웹앱
+ * 구글 스프레드시트(데이터) + Apps Script 웹앱(화면)
+ *
+ * 설치: 스프레드시트 > 확장 프로그램 > Apps Script 에 이 파일(Code.gs)과 Index.html 을 붙여넣고
+ *      배포 > 새 배포 > 웹 앱 (실행: 나 / 액세스 권한: 나만) 으로 배포하세요.
+ */
+
+const SHEETS = {
+  DONG: '동구성',
+  UNIT: '세대정보',
+  CONTRACT: '계약',
+  LISTING: '매물',
+  CLIENT: '고객',
+  LOG: '상담기록'
+};
+
+const HEADERS = {
+  '동구성':   ['동', '최저층', '최고층', '라인', '제외호수', '비고', '라인평형'],
+  '세대정보': ['동', '호', '평형', '소유자', '소유자연락처', '거주형태', '메모'],
+  '계약':     ['ID', '동', '호', '거래유형', '임대인', '임대인연락처', '임차인', '임차인연락처',
+               '보증금', '월세', '계약일', '잔금일', '만료일', '갱신권사용', '재계약상태', '확인일', '메모'],
+  '매물':     ['ID', '접수일', '동', '호', '거래유형', '가격', '월세', '의뢰인', '의뢰인연락처',
+               '입주가능일', '상태', '광고', '메모'],
+  '고객':     ['ID', '등록일', '이름', '연락처', '구분', '희망평형', '예산', '월세한도',
+               '입주희망일', '상태', '메모'],
+  '상담기록': ['ID', '일시', '동', '호', '대상', '내용']
+};
+
+const ID_PREFIX = { '계약': 'C', '매물': 'L', '고객': 'K', '상담기록': 'G' };
+
+// ───────────────────────── 웹앱 진입점 ─────────────────────────
+/**
+ * 같은 코드를 두 번 배포해서 씁니다.
+ *  - 화면용 배포: 액세스 "나만"      → 구글 로그인한 본인만 앱 화면을 엽니다.
+ *  - 팝업용 배포: 액세스 "모든 사용자" → ?api=phonebook&key=비밀키 요청에만 팝업 요약(읽기 전용)을 돌려줍니다.
+ *    로그인하지 않은 사람에게는 화면과 데이터 수정 기능이 열리지 않습니다.
+ */
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.api === 'phonebook') return phonebookResponse_(p.key);
+  if (!isOwner_()) {
+    return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">접근 권한이 없습니다.</p>');
+  }
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('신동아 중개노트')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover')
+    .addMetaTag('apple-mobile-web-app-capable', 'yes')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function isOwner_() {
+  return !!Session.getActiveUser().getEmail();
+}
+function assertOwner_() {
+  if (!isOwner_()) throw new Error('접근 권한이 없습니다.');
+}
+
+// 스프레드시트 메뉴
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('중개노트')
+    .addItem('시트 구성 점검/생성', 'setup')
+    .addItem('팝업 비밀키 새로 만들기', 'createPopupKey')
+    .addToUi();
+}
+
+/** 필요한 시트와 머리글이 없으면 만들어 줍니다. (기존 데이터는 건드리지 않음) */
+function setup() {
+  const ss = SpreadsheetApp.getActive();
+  Object.keys(HEADERS).forEach(name => {
+    let sh = ss.getSheetByName(name);
+    if (!sh) sh = ss.insertSheet(name);
+    const h = HEADERS[name];
+    const cur = sh.getLastColumn() ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0] : [];
+    if (cur.filter(String).length === 0) {
+      sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold').setBackground('#e8eef7');
+      sh.setFrozenRows(1);
+    } else {
+      // 빠진 머리글만 오른쪽에 추가
+      h.forEach(col => {
+        if (cur.indexOf(col) < 0) {
+          sh.getRange(1, sh.getLastColumn() + 1).setValue(col).setFontWeight('bold').setBackground('#e8eef7');
+        }
+      });
+    }
+  });
+  // ID 비어있는 행에 ID 채우기 (엑셀에서 가져온 자료용)
+  Object.keys(ID_PREFIX).forEach(name => fillMissingIds_(ss.getSheetByName(name), ID_PREFIX[name]));
+  try { SpreadsheetApp.getUi().alert('시트 구성 점검이 끝났습니다.'); } catch (e) {}
+}
+
+function fillMissingIds_(sh, prefix) {
+  if (!sh || sh.getLastRow() < 2) return;
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const c = head.indexOf('ID');
+  if (c < 0) return;
+  const rng = sh.getRange(2, c + 1, sh.getLastRow() - 1, 1);
+  const vals = rng.getValues();
+  let n = 0;
+  vals.forEach(r => { if (!r[0]) { r[0] = newId_(prefix) + '-' + (++n); } });
+  rng.setValues(vals);
+}
+
+// ───────────────────────── 데이터 읽기 ─────────────────────────
+function getAll() {
+  assertOwner_();
+  const out = {};
+  Object.keys(HEADERS).forEach(name => { out[name] = readSheet_(name); });
+  out.today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  return out;
+}
+
+function readSheet_(name) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+  const head = values.shift().map(String);
+  const tz = 'Asia/Seoul';
+  return values
+    .filter(r => r.some(v => v !== '' && v !== null))
+    .map(r => {
+      const o = {};
+      head.forEach((h, i) => {
+        if (!h) return;
+        let v = r[i];
+        if (v instanceof Date) {
+          v = (h === '일시')
+            ? Utilities.formatDate(v, tz, 'yyyy-MM-dd HH:mm')
+            : Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+        }
+        o[h] = (v === null || v === undefined) ? '' : v;
+      });
+      return o;
+    });
+}
+
+// ───────────────────────── 저장 / 삭제 ─────────────────────────
+/**
+ * 레코드 저장. ID가 있는 시트는 ID로, 세대정보는 동+호로 찾아 수정하고 없으면 새로 추가합니다.
+ */
+function saveRecord(sheetName, rec) {
+  assertOwner_();
+  if (!HEADERS[sheetName]) throw new Error('알 수 없는 시트: ' + sheetName);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = getOrCreate_(sheetName);
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    const hasId = head.indexOf('ID') >= 0;
+    if (hasId && !rec.ID) rec.ID = newId_(ID_PREFIX[sheetName] || 'X');
+
+    const row = findRow_(sh, head, sheetName, rec);
+    const rowValues = head.map(h => toCell_(h, rec[h]));
+    if (row > 0) {
+      // 화면에서 넘어오지 않은 칸은 기존 값 유지
+      const old = sh.getRange(row, 1, 1, head.length).getValues()[0];
+      const merged = head.map((h, i) => (h in rec) ? rowValues[i] : old[i]);
+      sh.getRange(row, 1, 1, head.length).setValues([merged]);
+    } else {
+      sh.appendRow(rowValues);
+    }
+    return rec;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteRecord(sheetName, key) {
+  assertOwner_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = SpreadsheetApp.getActive().getSheetByName(sheetName);
+    if (!sh) return false;
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    const row = findRow_(sh, head, sheetName, key);
+    if (row > 0) { sh.deleteRow(row); return true; }
+    return false;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function findRow_(sh, head, sheetName, rec) {
+  const last = sh.getLastRow();
+  if (last < 2) return -1;
+  const data = sh.getRange(2, 1, last - 1, head.length).getValues();
+  const idCol = head.indexOf('ID');
+  if (idCol >= 0) {
+    if (!rec.ID) return -1;
+    for (let i = 0; i < data.length; i++) if (String(data[i][idCol]) === String(rec.ID)) return i + 2;
+    return -1;
+  }
+  // 세대정보: 동+호가 키
+  const dc = head.indexOf('동'), hc = head.indexOf('호');
+  if (dc >= 0 && hc >= 0) {
+    for (let i = 0; i < data.length; i++) {
+      if (String(data[i][dc]) === String(rec['동']) && String(data[i][hc]) === String(rec['호'])) return i + 2;
+    }
+  }
+  return -1;
+}
+
+function toCell_(h, v) {
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      const p = v.split('-').map(Number);
+      return new Date(p[0], p[1] - 1, p[2]);
+    }
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(v)) {
+      const [d, t] = v.split(/[ T]/);
+      const p = d.split('-').map(Number), q = t.split(':').map(Number);
+      return new Date(p[0], p[1] - 1, p[2], q[0], q[1]);
+    }
+    if (['보증금', '월세', '가격', '예산', '월세한도', '최저층', '최고층'].indexOf(h) >= 0 && v.trim() !== '') {
+      const n = Number(v.replace(/,/g, ''));
+      if (!isNaN(n)) return n;
+    }
+  }
+  return v;
+}
+
+function getOrCreate_(name) {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, HEADERS[name].length).setValues([HEADERS[name]]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function newId_(prefix) {
+  return prefix + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') +
+    Math.floor(Math.random() * 90 + 10);
+}
+
+// ───────────────────────── (선택) 만료 알림 메일 ─────────────────────────
+/**
+ * 매일 아침 실행되도록 트리거를 걸면, 갱신 협의가 필요한 계약을 메일로 보내 줍니다.
+ * Apps Script > 트리거 > 함수: dailyDigest / 시간 기반 / 일 단위 / 오전 8~9시
+ */
+function dailyDigest() {
+  const tz = 'Asia/Seoul';
+  const today = new Date(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd') + 'T00:00:00');
+  const contracts = readSheet_('계약').filter(c => c['거래유형'] !== '매매' && c['만료일']);
+  const lines = [];
+  contracts.forEach(c => {
+    const end = new Date(c['만료일'] + 'T00:00:00');
+    const d = Math.round((end - today) / 86400000);
+    const done = ['갱신완료', '종료'].indexOf(c['재계약상태']) >= 0;
+    if (!done && d >= 0 && d <= 185) {
+      lines.push({ d, t: `D-${d}  ${c['동']}동 ${c['호']}호  ${c['거래유형']}  임차인 ${c['임차인'] || '-'} / 임대인 ${c['임대인'] || '-'}  [${c['재계약상태'] || '미확인'}]` });
+    }
+  });
+  if (!lines.length) return;
+  lines.sort((a, b) => a.d - b.d);
+  const body = '갱신요구권 행사기간(만료 6개월~2개월 전)에 들어온 계약입니다.\n\n' +
+    lines.map(l => l.t).join('\n');
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), `[중개노트] 만료 도래 계약 ${lines.length}건`, body);
+}
+
+// ───────────────────────── 안드로이드 전화 팝업용 데이터 ─────────────────────────
+/**
+ * 팝업용 비밀키를 새로 만듭니다. (메뉴: 중개노트 > 팝업 비밀키 새로 만들기)
+ * 다시 실행하면 이전 키는 즉시 쓸 수 없게 됩니다. 새 키를 안드로이드 앱 설정에 넣어 주세요.
+ */
+function createPopupKey() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let key = '';
+  for (let i = 0; i < 32; i++) key += chars.charAt(Math.floor(Math.random() * chars.length));
+  PropertiesService.getScriptProperties().setProperty('POPUP_KEY', key);
+  Logger.log('팝업 비밀키: ' + key);
+  try {
+    SpreadsheetApp.getUi().alert('팝업 비밀키 (안드로이드 앱 설정에 입력하세요)\n\n' + key);
+  } catch (e) {}
+  return key;
+}
+
+function phonebookResponse_(key) {
+  const stored = PropertiesService.getScriptProperties().getProperty('POPUP_KEY');
+  let body;
+  if (!stored || !key || String(key) !== stored) body = { ok: false, error: 'key' };
+  else body = buildPhonebook_();
+  return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function normPhone_(v) {
+  let d = String(v || '').replace(/[^0-9]/g, '');
+  if (d.indexOf('82') === 0 && d.length >= 11) d = '0' + d.slice(2);
+  return d;
+}
+
+function money_(v) {
+  const n = Number(v);
+  if (!n) return '';
+  if (n >= 10000) {
+    const e = Math.floor(n / 10000), m = n % 10000;
+    return e + '억' + (m ? ' ' + m.toLocaleString() : '');
+  }
+  return n.toLocaleString() + '만';
+}
+
+/** 전화번호 → 이 사람이 누구인지(역할·동호·계약 요약·최근 상담) */
+function buildPhonebook_() {
+  const tz = 'Asia/Seoul';
+  const todayStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const today = new Date(todayStr + 'T00:00:00');
+  const dayDiff = s => s ? Math.round((new Date(s + 'T00:00:00') - today) / 86400000) : null;
+  const D = v => String(v).replace(/동$/, '');
+
+  const units = readSheet_('세대정보');
+  const pyOf = (d, h) => {
+    const u = units.find(x => D(x['동']) === D(d) && String(x['호']) === String(h));
+    return u && u['평형'] ? String(u['평형']).replace(/평/, '') + '평' : '';
+  };
+  const logs = readSheet_('상담기록').sort((a, b) => String(b['일시']).localeCompare(String(a['일시'])));
+  const logsFor = (d, h, name) => logs
+    .filter(g => (d && D(g['동']) === D(d) && String(g['호']) === String(h)) ||
+                 (name && String(g['대상'] || '').indexOf(name) >= 0))
+    .slice(0, 3)
+    .map(g => String(g['일시']).slice(2, 10).replace(/-/g, '.') + ' ' + String(g['내용'] || '').slice(0, 60));
+
+  const people = {};
+  const add = (phone, rec) => {
+    const k = normPhone_(phone);
+    if (k.length < 9) return;
+    (people[k] = people[k] || []).push(rec);
+  };
+
+  readSheet_('계약').forEach(c => {
+    const sale = c['거래유형'] === '매매';
+    const dd = dayDiff(c['만료일']);
+    if (!sale && dd !== null && dd < -365) return; // 1년 넘게 지난 임대차는 제외
+    const d = D(c['동']), h = String(c['호']);
+    let line = c['거래유형'] + ' ' + money_(c['보증금']) + (Number(c['월세']) ? ' / 월 ' + c['월세'] + '만' : '');
+    if (!sale && c['만료일']) {
+      line += ' · 만료 ' + c['만료일'] + (dd >= 0 ? ' (D-' + dd + ')' : ' (만료됨)');
+      line += ' · 재계약 ' + (c['재계약상태'] || '미확인');
+    } else if (sale && c['잔금일']) {
+      line += ' · 잔금 ' + c['잔금일'];
+    }
+    const base = { unit: d + '-' + h, py: pyOf(d, h), line: line, date: String(c['잔금일'] || c['계약일'] || '') };
+    add(c['임대인연락처'], Object.assign({ name: c['임대인'] || '', role: sale ? '매도인' : '임대인', logs: logsFor(d, h, c['임대인']) }, base));
+    add(c['임차인연락처'], Object.assign({ name: c['임차인'] || '', role: sale ? '매수인' : '임차인', logs: logsFor(d, h, c['임차인']) }, base));
+  });
+
+  units.forEach(u => {
+    const d = D(u['동']), h = String(u['호']);
+    add(u['소유자연락처'], {
+      name: u['소유자'] || '', role: '소유자', unit: d + '-' + h, py: pyOf(d, h),
+      line: [u['거주형태'], u['메모']].filter(String).join(' · '), date: '', logs: logsFor(d, h, u['소유자'])
+    });
+  });
+
+  readSheet_('매물').forEach(l => {
+    const d = D(l['동']), h = String(l['호']);
+    add(l['의뢰인연락처'], {
+      name: l['의뢰인'] || '', role: '매물 의뢰인', unit: d + '-' + h, py: pyOf(d, h),
+      line: l['거래유형'] + ' ' + money_(l['가격']) + (Number(l['월세']) ? ' / 월 ' + l['월세'] + '만' : '') + ' · ' + (l['상태'] || ''),
+      date: String(l['접수일'] || ''), logs: logsFor(d, h, l['의뢰인'])
+    });
+  });
+
+  readSheet_('고객').forEach(k => {
+    add(k['연락처'], {
+      name: k['이름'] || '', role: '고객(' + (k['구분'] || '') + ')', unit: '', py: k['희망평형'] ? k['희망평형'] + '평 희망' : '',
+      line: '예산 ' + (money_(k['예산']) || '-') + (Number(k['월세한도']) ? ' / 월 ' + k['월세한도'] + '만' : '') + ' · ' + (k['상태'] || ''),
+      date: String(k['등록일'] || ''), logs: logsFor('', '', k['이름'])
+    });
+  });
+
+  Object.keys(people).forEach(k => {
+    people[k].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    // 같은 세대의 '소유자' 항목은 임대인·매도인 항목이 있으면 생략
+    people[k] = people[k].filter(r => !(r.role === '소유자' && people[k].some(o => o !== r && o.unit === r.unit)));
+    people[k] = people[k].slice(0, 4);
+  });
+  return { ok: true, updated: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'), count: Object.keys(people).length, people: people };
+}

@@ -1,0 +1,252 @@
+package com.grayhead.brokernote;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.role.RoleManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/** 첫 화면: 중개노트 열기 · 팝업 데이터 동기화 · 팝업 권한 설정 · 연결 설정 */
+public class MainActivity extends Activity {
+
+    private static final int REQ_PERMS = 11, REQ_ROLE = 12;
+    private static final int INK = 0xFF1D2433, SUB = 0xFF6B7385, BRAND = 0xFF1F4E8C, OK = 0xFF1E9E63, WARN = 0xFFB42318;
+
+    private TextView syncStatus, overlayStatus, phoneStatus, roleStatus;
+    private EditText uiUrl, popupUrl, popupKey;
+
+    private int dp(float v) { return PopupManager.dp(this, v); }
+
+    private TextView tv(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private LinearLayout card(LinearLayout parent, String title) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFFFFFFFF);
+        bg.setCornerRadius(dp(14));
+        c.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(12);
+        parent.addView(c, lp);
+        if (title != null) {
+            TextView t = tv(title, 16, INK, true);
+            t.setPadding(0, 0, 0, dp(6));
+            c.addView(t);
+        }
+        return c;
+    }
+
+    private Button button(LinearLayout parent, String label, boolean primary, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, primary ? 17 : 14);
+        if (primary) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(BRAND);
+            bg.setCornerRadius(dp(12));
+            b.setBackground(bg);
+            b.setTextColor(0xFFFFFFFF);
+            b.setPadding(0, dp(14), 0, dp(14));
+        }
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        parent.addView(b, lp);
+        return b;
+    }
+
+    /** 권한 한 줄: 설명 + 상태 + 버튼 */
+    private TextView permRow(LinearLayout parent, String title, String desc, String btn, View.OnClickListener l) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(4));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(tv(title, 15, INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView status = tv("", 13, SUB, true);
+        top.addView(status);
+        row.addView(top);
+        row.addView(tv(desc, 13, SUB, false));
+        Button b = new Button(this);
+        b.setText(btn);
+        b.setAllCaps(false);
+        b.setOnClickListener(l);
+        row.addView(b);
+        parent.addView(row);
+        return status;
+    }
+
+    private EditText field(LinearLayout parent, String label, String hint, boolean secret) {
+        TextView t = tv(label, 13, SUB, false);
+        t.setPadding(0, dp(8), 0, dp(2));
+        parent.addView(t);
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        e.setSingleLine(true);
+        e.setInputType(secret
+                ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        parent.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        return e;
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(BRAND);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xFFF4F5F7);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(18), dp(16), dp(40));
+        scroll.addView(root);
+
+        root.addView(tv("신동아 중개노트", 24, INK, true));
+        root.addView(tv("서빙고 신동아아파트 매물·계약 관리", 14, SUB, false));
+
+        // ① 열기 + 동기화
+        LinearLayout main = card(root, null);
+        button(main, "중개노트 열기", true, v -> PopupManager.openUi(this, ""));
+        syncStatus = tv("", 13, SUB, false);
+        syncStatus.setPadding(0, dp(10), 0, 0);
+        main.addView(syncStatus);
+        button(main, "팝업 데이터 지금 받기", false, v -> {
+            syncStatus.setText("받는 중…");
+            Sync.runAsync(this, (ok, msg) -> {
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                refresh();
+            });
+        });
+        button(main, "팝업 미리보기", false, v -> previewPopup());
+
+        // ② 팝업 권한
+        LinearLayout perms = card(root, "전화 팝업 설정");
+        perms.addView(tv("기본 전화앱은 그대로 쓰고, 등록된 번호로 전화가 오면 화면 위에 카드가 뜹니다. 아래 1번은 꼭 필요하고, 2·3번 중 하나 이상 켜 주세요(둘 다 켜도 팝업은 한 번만 뜹니다).", 13, SUB, false));
+        overlayStatus = permRow(perms, "1. 다른 앱 위에 표시", "전화 화면 위에 카드를 띄우는 권한", "설정 열기", v ->
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
+        phoneStatus = permRow(perms, "2. 전화 상태 · 통화 기록", "연락처에 저장된 번호를 포함해 모든 수신 전화 번호를 확인합니다 (번호 확인에만 사용)", "권한 요청", v ->
+                requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG}, REQ_PERMS));
+        roleStatus = permRow(perms, "3. 발신자 표시 및 스팸 앱", "이 앱을 발신자 표시 앱으로 지정합니다. 전화는 막지 않습니다. 삼성 기본 '스팸 차단' 표시 대신 이 앱이 쓰입니다", "지정하기", v -> {
+            RoleManager rm = getSystemService(RoleManager.class);
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), REQ_ROLE);
+            } else {
+                Toast.makeText(this, "이 휴대폰에서는 지원하지 않습니다. 2번 권한을 사용해 주세요", Toast.LENGTH_LONG).show();
+            }
+        });
+
+        // ③ 연결 설정
+        LinearLayout conf = card(root, "연결 설정");
+        conf.addView(tv("구글 시트 Apps Script의 두 배포 주소와 비밀키를 넣어 주세요.", 13, SUB, false));
+        uiUrl = field(conf, "화면 주소 (액세스: 나만)", "https://script.google.com/macros/s/…/exec", false);
+        popupUrl = field(conf, "팝업 데이터 주소 (액세스: 모든 사용자)", "https://script.google.com/macros/s/…/exec", false);
+        popupKey = field(conf, "팝업 비밀키", "시트 메뉴 '중개노트 > 팝업 비밀키 새로 만들기'", true);
+        uiUrl.setText(Store.get(this, Store.UI_URL));
+        popupUrl.setText(Store.get(this, Store.POPUP_URL));
+        popupKey.setText(Store.getSecret(this, Store.POPUP_KEY));
+        button(conf, "저장하고 데이터 받기", false, v -> {
+            Store.put(this, Store.UI_URL, uiUrl.getText().toString().trim());
+            Store.put(this, Store.POPUP_URL, popupUrl.getText().toString().trim());
+            Store.putSecret(this, Store.POPUP_KEY, popupKey.getText().toString().trim());
+            syncStatus.setText("받는 중…");
+            Sync.runAsync(this, (ok, msg) -> {
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                refresh();
+            });
+        });
+
+        TextView foot = tv("고객 정보는 이 휴대폰 안에 암호화되어 저장되며, 6시간마다 자동으로 새로 받습니다.", 12, SUB, false);
+        foot.setPadding(dp(4), dp(14), dp(4), 0);
+        root.addView(foot);
+
+        setContentView(scroll);
+        SyncJobService.schedule(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refresh();
+        Sync.syncIfStale(this, 60L * 60 * 1000);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        refresh();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        refresh();
+    }
+
+    private void mark(TextView t, boolean on) {
+        t.setText(on ? "켜짐 ✓" : "꺼짐");
+        t.setTextColor(on ? OK : WARN);
+    }
+
+    private void refresh() {
+        mark(overlayStatus, Settings.canDrawOverlays(this));
+        mark(phoneStatus, checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
+        RoleManager rm = getSystemService(RoleManager.class);
+        mark(roleStatus, rm != null && rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING));
+
+        long last = Store.getLong(this, Store.LAST_SYNC);
+        String err = Store.get(this, Store.LAST_ERROR);
+        String s = last == 0 ? "팝업 데이터: 아직 받지 않았습니다"
+                : "팝업 데이터: 연락처 " + Phonebook.size(this) + "개 · 마지막 받음 "
+                  + new SimpleDateFormat("M/d HH:mm", Locale.KOREA).format(new Date(last));
+        if (!err.isEmpty()) s += "\n최근 오류: " + err;
+        syncStatus.setText(s);
+    }
+
+    private void previewPopup() {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "먼저 '다른 앱 위에 표시'를 허용해 주세요", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String n = Phonebook.anyNumber(this);
+        JSONArray entries = n == null ? null : Phonebook.lookup(this, n);
+        if (entries == null) {
+            Toast.makeText(this, "팝업 데이터를 먼저 받아 주세요", Toast.LENGTH_LONG).show();
+            return;
+        }
+        PopupManager.show(getApplicationContext(), n, entries);
+    }
+}

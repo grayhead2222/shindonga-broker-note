@@ -1,0 +1,209 @@
+package com.grayhead.brokernote;
+
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** 전화 수신 시 화면 위에 뜨는 카드 */
+public final class PopupManager {
+    private PopupManager() {}
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static View current;
+    private static String lastNumber = "";
+    private static long lastAt = 0;
+    private static final Runnable AUTO_CLOSE = PopupManager::dismiss;
+
+    /** 수신 번호가 등록된 번호면 팝업 (두 경로에서 동시에 와도 한 번만) */
+    static void onIncoming(Context ctx, String rawNumber) {
+        final Context c = ctx.getApplicationContext();
+        final String n = Phonebook.normalize(rawNumber);
+        MAIN.post(() -> {
+            long now = System.currentTimeMillis();
+            if (n.equals(lastNumber) && now - lastAt < 15000) return;
+            lastNumber = n; lastAt = now;
+            JSONArray entries = Phonebook.lookup(c, n);
+            if (entries != null) show(c, n, entries);
+            Sync.syncIfStale(c, 3L * 60 * 60 * 1000);
+        });
+    }
+
+    static int dp(Context c, float v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics());
+    }
+
+    private static TextView text(Context c, String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    static void show(Context c, String number, JSONArray entries) {
+        if (!Settings.canDrawOverlays(c)) return;
+        dismiss();
+
+        final int ink = 0xFF1D2433, sub = 0xFF5B6476, brand = 0xFF1F4E8C;
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFFFFFFFF);
+        bg.setCornerRadius(dp(c, 18));
+        bg.setStroke(dp(c, 2), brand);
+        card.setBackground(bg);
+        card.setElevation(dp(c, 12));
+
+        LinearLayout head = new LinearLayout(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tag = text(c, "신동아 중개노트", 12, 0xFFFFFFFF, true);
+        GradientDrawable tb = new GradientDrawable();
+        tb.setColor(brand); tb.setCornerRadius(dp(c, 8));
+        tag.setBackground(tb);
+        tag.setPadding(dp(c, 8), dp(c, 3), dp(c, 8), dp(c, 3));
+        head.addView(tag);
+        TextView num = text(c, "  " + formatPhone(number), 13, sub, false);
+        head.addView(num, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView close = text(c, "✕", 20, sub, false);
+        close.setPadding(dp(c, 10), 0, dp(c, 2), 0);
+        close.setOnClickListener(v -> dismiss());
+        head.addView(close);
+        card.addView(head);
+
+        String firstUnit = "";
+        String firstName = "";
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject e = entries.optJSONObject(i);
+            if (e == null) continue;
+            String unit = e.optString("unit");
+            if (firstUnit.isEmpty() && !unit.isEmpty()) firstUnit = unit;
+            if (firstName.isEmpty()) firstName = e.optString("name");
+
+            LinearLayout box = new LinearLayout(c);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(0, dp(c, i == 0 ? 10 : 8), 0, 0);
+            String where = unit.isEmpty() ? "" : unit.replace("-", "동 ") + "호";
+            String title = e.optString("name") + "  ·  " + e.optString("role")
+                    + (where.isEmpty() ? "" : "  ·  " + where)
+                    + (e.optString("py").isEmpty() ? "" : " (" + e.optString("py") + ")");
+            box.addView(text(c, title, i == 0 ? 18 : 15, ink, true));
+            if (!e.optString("line").isEmpty()) box.addView(text(c, e.optString("line"), 14, sub, false));
+            JSONArray logs = e.optJSONArray("logs");
+            if (logs != null) {
+                for (int j = 0; j < logs.length() && j < 2; j++) {
+                    TextView lg = text(c, "• " + logs.optString(j), 13, ink, false);
+                    lg.setMaxLines(2);
+                    box.addView(lg);
+                }
+            }
+            card.addView(box);
+            if (i >= 2) break;
+        }
+
+        LinearLayout btns = new LinearLayout(c);
+        btns.setPadding(0, dp(c, 10), 0, 0);
+        Button open = new Button(c);
+        open.setText("중개노트에서 보기");
+        open.setAllCaps(false);
+        final String fUnit = firstUnit;
+        open.setOnClickListener(v -> {
+            String q = fUnit.isEmpty() ? "q=" + number : "unit=" + fUnit;
+            openUi(c, q);
+            dismiss();
+        });
+        btns.addView(open, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button later = new Button(c);
+        later.setText("닫기");
+        later.setAllCaps(false);
+        later.setOnClickListener(v -> dismiss());
+        btns.addView(later);
+        card.addView(btns);
+
+        WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
+        final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP;
+        lp.x = 0;
+        lp.y = dp(c, 90);
+        lp.horizontalMargin = 0.03f;
+
+        // 위아래로 끌어서 옮길 수 있게
+        card.setOnTouchListener(new View.OnTouchListener() {
+            float startY; int startLp;
+            @Override public boolean onTouch(View v, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN: startY = ev.getRawY(); startLp = lp.y; return true;
+                    case MotionEvent.ACTION_MOVE:
+                        lp.y = Math.max(0, startLp + (int) (ev.getRawY() - startY));
+                        try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
+                        return true;
+                    default: return false;
+                }
+            }
+        });
+
+        try {
+            wm.addView(card, lp);
+            current = card;
+            MAIN.removeCallbacks(AUTO_CLOSE);
+            MAIN.postDelayed(AUTO_CLOSE, 90_000);
+        } catch (Exception ignored) {}
+    }
+
+    static void dismiss() {
+        MAIN.removeCallbacks(AUTO_CLOSE);
+        if (current == null) return;
+        try {
+            WindowManager wm = (WindowManager) current.getContext().getSystemService(Context.WINDOW_SERVICE);
+            wm.removeView(current);
+        } catch (Exception ignored) {}
+        current = null;
+    }
+
+    static void openUi(Context c, String query) {
+        String base = Store.get(c, Store.UI_URL).trim();
+        if (base.isEmpty()) {
+            Toast.makeText(c, "앱 설정에서 화면 주소를 먼저 입력해 주세요", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String url = base + (query == null || query.isEmpty() ? "" : (base.contains("?") ? "&" : "?") + query);
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { c.startActivity(i); }
+        catch (ActivityNotFoundException e) {
+            Toast.makeText(c, "브라우저를 열 수 없습니다", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    static String formatPhone(String n) {
+        if (n.length() == 11) return n.substring(0, 3) + "-" + n.substring(3, 7) + "-" + n.substring(7);
+        if (n.length() == 10 && n.startsWith("02")) return "02-" + n.substring(2, 6) + "-" + n.substring(6);
+        if (n.length() == 10) return n.substring(0, 3) + "-" + n.substring(3, 6) + "-" + n.substring(6);
+        return n;
+    }
+}
