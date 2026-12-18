@@ -30,10 +30,10 @@ import java.util.Locale;
 /** 설정 화면: 연결(주소·비밀키) · 팝업 데이터 동기화 · 팝업 권한 */
 public class SettingsActivity extends Activity {
 
-    private static final int REQ_PERMS = 11, REQ_ROLE = 12;
+    private static final int REQ_PERMS = 11, REQ_ROLE = 12, REQ_AUDIO = 13, REQ_SMS = 14;
     private static final int INK = 0xFF1D2433, SUB = 0xFF6B7385, BRAND = 0xFF1F4E8C, OK = 0xFF1E9E63, WARN = 0xFFB42318;
 
-    private TextView syncStatus, overlayStatus, phoneStatus, roleStatus;
+    private TextView syncStatus, overlayStatus, phoneStatus, roleStatus, audioStatus, smsStatus;
     private EditText appUrl, appKey;
 
     private int dp(float v) { return PopupManager.dp(this, v); }
@@ -168,6 +168,14 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        // 상담기록 자동 연동
+        LinearLayout logs = card(root, "상담기록 연동");
+        logs.addView(tv("등록된 번호와 통화가 끝나면 '통화 종료' 카드가 뜹니다. 녹음 요약·메모를 넣어 [저장]하거나, [닫기]를 누르면 통화 사실(일시·수신/발신·통화시간)만 기록됩니다. 등록된 번호와 주고받은 문자는 저장할지 물어봅니다. (위 2번 권한 필요)", 13, SUB, false));
+        audioStatus = permRow(logs, "4. 통화 녹음 읽기", "삼성 통화 자동녹음 파일을 찾아 요약합니다 (요약은 구글 시트에 등록한 Gemini 키로 처리)", "권한 요청", v ->
+                requestPermissions(new String[]{Recordings.permission()}, REQ_AUDIO));
+        smsStatus = permRow(logs, "5. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->
+                requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, REQ_SMS));
+
         // ③ 연결 설정
         LinearLayout conf = card(root, "연결 설정");
         conf.addView(tv("구글 시트 Apps Script 웹앱 주소(액세스: 모든 사용자)와 비밀키를 넣어 주세요. 비밀키는 시트 메뉴 '중개노트 > 비밀키 새로 만들기'로 만듭니다.", 13, SUB, false));
@@ -225,6 +233,9 @@ public class SettingsActivity extends Activity {
         mark(overlayStatus, Settings.canDrawOverlays(this));
         mark(phoneStatus, checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
+        mark(audioStatus, checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED);
+        mark(smsStatus, checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED);
         RoleManager rm = getSystemService(RoleManager.class);
         mark(roleStatus, rm != null && rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING));
 
@@ -233,6 +244,8 @@ public class SettingsActivity extends Activity {
         String s = last == 0 ? "팝업 데이터: 아직 받지 않았습니다"
                 : "팝업 데이터: 연락처 " + Phonebook.size(this) + "개 · 마지막 받음 "
                   + new SimpleDateFormat("M/d HH:mm", Locale.KOREA).format(new Date(last));
+        int pend = LogQueue.pending(this);
+        if (pend > 0) s += "\n상담기록 전송 대기: " + pend + "건 (인터넷 연결 시 자동 전송)";
         if (!err.isEmpty()) s += "\n최근 오류: " + err;
         syncStatus.setText(s);
     }

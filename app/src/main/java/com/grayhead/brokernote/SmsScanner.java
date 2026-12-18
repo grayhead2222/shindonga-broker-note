@@ -1,0 +1,78 @@
+package com.grayhead.brokernote;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/** 문자 저장 여부를 묻는 카드 + 보낸 문자함 확인 */
+final class SmsScanner {
+    private SmsScanner() {}
+
+    static final String LAST_SENT_SCAN = "sms_last_sent_scan";
+
+    static void ask(Context ctx, String number, String body, long when, boolean sent) {
+        final Context c = ctx.getApplicationContext();
+        if (body == null || body.trim().isEmpty()) return;
+        JSONArray entries = Phonebook.lookup(c, number);
+        if (entries == null) return;
+        final Who who = Who.of(entries);
+        final String whenText = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.KOREA).format(new Date(when));
+        final String head = sent ? "[문자 발신]" : "[문자 수신]";
+        final String text = body.trim();
+
+        Overlay.enqueue(c, cc -> {
+            LinearLayout card = Ui.card(cc);
+            LinearLayout top = new LinearLayout(cc);
+            top.addView(Ui.tag(cc, sent ? "보낸 문자" : "받은 문자"));
+            top.addView(Ui.text(cc, "  " + whenText.substring(5), 13, Ui.SUB, false));
+            card.addView(top);
+            TextView title = Ui.text(cc, who.title(), 16, Ui.INK, true);
+            title.setPadding(0, Ui.dp(cc, 8), 0, Ui.dp(cc, 4));
+            card.addView(title);
+            TextView msg = Ui.text(cc, text, 14, Ui.INK, false);
+            msg.setMaxLines(8);
+            card.addView(msg);
+            card.addView(Ui.text(cc, "상담기록에 저장할까요?", 13, Ui.BRAND, true));
+            LinearLayout btns = new LinearLayout(cc);
+            btns.setPadding(0, Ui.dp(cc, 6), 0, 0);
+            btns.addView(Ui.button(cc, "저장", v -> {
+                LogQueue.add(cc, who.row(whenText, head + " " + text));
+                Overlay.close(card);
+            }), new LinearLayout.LayoutParams(0, -2, 1f));
+            btns.addView(Ui.button(cc, "저장 안 함", v -> Overlay.close(card)));
+            card.addView(btns);
+            return card;
+        });
+    }
+
+    /** 마지막 확인 이후 보낸 문자 중 등록된 번호로 보낸 것 */
+    static void scanSentAsync(Context ctx) {
+        final Context c = ctx.getApplicationContext();
+        if (c.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return;
+        new Thread(() -> {
+            long since = Store.getLong(c, LAST_SENT_SCAN);
+            long now = System.currentTimeMillis();
+            if (since == 0) { Store.putLong(c, LAST_SENT_SCAN, now); return; }   // 처음엔 예전 문자는 건너뜀
+            long newest = since;
+            try (Cursor cur = c.getContentResolver().query(Uri.parse("content://sms/sent"),
+                    new String[]{"address", "body", "date"}, "date>?", new String[]{String.valueOf(since)}, "date ASC")) {
+                while (cur != null && cur.moveToNext()) {
+                    long d = cur.getLong(2);
+                    newest = Math.max(newest, d);
+                    ask(c, cur.getString(0), cur.getString(1), d, true);
+                }
+            } catch (Exception ignored) {}
+            Store.putLong(c, LAST_SENT_SCAN, Math.max(newest, since));
+        }).start();
+    }
+}

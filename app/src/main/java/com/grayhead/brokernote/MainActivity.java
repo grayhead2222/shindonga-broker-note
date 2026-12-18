@@ -136,6 +136,8 @@ public class MainActivity extends Activity {
         String now = Store.get(this, Store.POPUP_URL) + "|" + Store.get(this, Store.POPUP_KEY);
         if (!now.equals(loadedFor)) openFromIntent(getIntent());
         Sync.syncIfStale(this, 60L * 60 * 1000);
+        LogQueue.flushAsync(this);
+        SmsScanner.scanSentAsync(this);
     }
 
     @Override

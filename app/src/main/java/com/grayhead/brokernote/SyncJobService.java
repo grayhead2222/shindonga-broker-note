@@ -23,6 +23,8 @@ public class SyncJobService extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        LogQueue.flushAsync(this);
+        SmsScanner.scanSentAsync(this);
         Sync.runAsync(this, (ok, msg) -> jobFinished(params, !ok));
         return true;
     }

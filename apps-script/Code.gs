@@ -66,6 +66,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('중개노트')
     .addItem('시트 구성 점검/생성', 'setup')
     .addItem('비밀키 새로 만들기', 'createPopupKey')
+    .addItem('Gemini API 키 설정 (통화 녹음 요약)', 'setGeminiKey')
     .addToUi();
 }
 
@@ -383,4 +384,72 @@ function buildPhonebook_() {
     people[k] = people[k].slice(0, 4);
   });
   return { ok: true, updated: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'), count: Object.keys(people).length, people: people };
+}
+
+// ───────────────────────── 안드로이드 앱 → 시트 기록 (POST) ─────────────────────────
+/**
+ * 안드로이드 앱이 보내는 요청 (본문 JSON, 모두 비밀키 필요)
+ *   { key, action:'log', row:{일시, 동, 호, 대상, 내용} }      → 상담기록에 한 줄 추가
+ *   { key, action:'summarize', audio:base64, mime, context }  → 통화 녹음을 Gemini로 요약해 돌려줌
+ */
+function doPost(e) {
+  let out;
+  try {
+    const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (!keyOk_(req.key)) out = { ok: false, error: 'key' };
+    else if (req.action === 'log') out = { ok: true, saved: saveRecord(req.key, '상담기록', req.row || {}) };
+    else if (req.action === 'summarize') out = { ok: true, summary: summarizeAudio_(req.audio, req.mime, req.context) };
+    else out = { ok: false, error: 'action' };
+  } catch (err) {
+    out = { ok: false, error: String(err && err.message || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** 메뉴: Gemini API 키 입력 (Google AI Studio에서 발급) */
+function setGeminiKey() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('Gemini API 키', 'Google AI Studio(aistudio.google.com)에서 발급한 키를 붙여넣으세요.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const k = r.getResponseText().trim();
+  if (!k) return;
+  PropertiesService.getScriptProperties().setProperty('GEMINI_KEY', k);
+  ui.alert('저장했습니다. 이 키는 스크립트 속성에만 보관되고 앱에는 전달되지 않습니다.');
+}
+
+function summarizeAudio_(b64, mime, context) {
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = props.getProperty('GEMINI_KEY');
+  if (!apiKey) throw new Error('시트 메뉴에서 Gemini API 키를 먼저 설정해 주세요');
+  if (!b64) throw new Error('녹음 파일이 비어 있습니다');
+  const preferred = props.getProperty('GEMINI_MODEL');
+  // 모델 이름이 바뀌어도 동작하도록 차례로 시도 (스크립트 속성 GEMINI_MODEL로 직접 지정 가능)
+  const models = [preferred, 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-flash-latest'].filter(Boolean);
+  const prompt =
+    '다음은 서빙고 신동아아파트 전문 공인중개사무소(신동아부동산)와 고객의 통화 녹음입니다.\n' +
+    '상대방 정보: ' + (context || '알 수 없음') + '\n\n' +
+    '한국어로 아래 형식에 맞춰 짧게 정리해 주세요. 인사말·잡담은 빼고, 없는 항목은 생략하세요.\n' +
+    '요약: (핵심 2~3문장)\n' +
+    '확인 사항: (금액, 날짜, 계약 조건, 동·호수 등 구체적으로 나온 내용)\n' +
+    '할 일: (중개사가 후속으로 할 일)\n' +
+    '녹음이 비어 있거나 알아들을 수 없으면 "내용 확인 불가"라고만 쓰세요.';
+  const body = {
+    contents: [{ parts: [{ inline_data: { mime_type: mime || 'audio/mp4', data: b64 } }, { text: prompt }] }],
+    generationConfig: { temperature: 0.2 }
+  };
+  let json = null, lastErr = '';
+  for (let i = 0; i < models.length; i++) {
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(models[i]) + ':generateContent', {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(body),
+      headers: { 'x-goog-api-key': apiKey }, muteHttpExceptions: true
+    });
+    const j = JSON.parse(res.getContentText() || '{}');
+    if (res.getResponseCode() === 200) { json = j; break; }
+    lastErr = 'Gemini 오류 (' + res.getResponseCode() + '): ' + ((j.error && j.error.message) || '').slice(0, 200);
+    if (res.getResponseCode() !== 404) break;   // 모델 없음(404)일 때만 다음 모델로
+  }
+  if (!json) throw new Error(lastErr);
+  const parts = (((json.candidates || [])[0] || {}).content || {}).parts || [];
+  const text = parts.map(p => p.text || '').join('').trim();
+  return text || '내용 확인 불가';
 }
