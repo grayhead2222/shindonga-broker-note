@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,3 +28,14 @@ jobs:
         with:
           name: ShindongaBrokerNote-apk
           path: ShindongaBrokerNote.apk
+      # 빌드된 APK를 'apk' 브랜치에 올려 둡니다 (휴대폰에서 GitHub로 바로 받을 수도 있음)
+      - name: Publish APK to apk branch
+        run: |
+          mkdir out && cp ShindongaBrokerNote.apk out/
+          cd out
+          git init -q -b apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          echo "빌드: ${GITHUB_SHA}" > BUILD.txt
+          git add . && git commit -qm "APK ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" apk
