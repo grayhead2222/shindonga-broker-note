@@ -49,4 +49,26 @@ public final class Phonebook {
     }
 
     static int size(Context c) { return load(c).length(); }
+
+    /** 이름·번호·동호수(예: 5-1203, 5동1203)로 찾기 */
+    static java.util.List<String> search(Context c, String q, int limit) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String nq = q == null ? "" : q.replaceAll("[\\s\\-.동호]", "");
+        if (nq.isEmpty()) return out;
+        JSONObject p = load(c);
+        java.util.Iterator<String> it = p.keys();
+        while (it.hasNext() && out.size() < limit) {
+            String num = it.next();
+            JSONArray a = p.optJSONArray(num);
+            boolean hit = num.contains(nq);
+            for (int i = 0; !hit && a != null && i < a.length(); i++) {
+                JSONObject e = a.optJSONObject(i);
+                if (e == null) continue;
+                if (e.optString("name").replace(" ", "").contains(nq)) hit = true;
+                if (e.optString("unit").replace("-", "").equals(nq)) hit = true;
+            }
+            if (hit) out.add(num);
+        }
+        return out;
+    }
 }

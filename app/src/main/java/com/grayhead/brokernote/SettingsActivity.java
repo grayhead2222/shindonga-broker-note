@@ -171,6 +171,15 @@ public class SettingsActivity extends Activity {
         // 상담기록 자동 연동
         LinearLayout logs = card(root, "상담기록 연동");
         logs.addView(tv("등록된 번호와 통화가 끝나면 '통화 종료' 카드가 뜹니다. 녹음 요약·메모를 넣어 [저장]하거나, [닫기]를 누르면 통화 사실(일시·수신/발신·통화시간)만 기록됩니다. 등록된 번호와 주고받은 문자는 저장할지 물어봅니다. (위 2번 권한 필요)", 13, SUB, false));
+        android.widget.Switch gem = new android.widget.Switch(this);
+        gem.setText("Gemini 자동 요약 사용 (끄면 메모만 받고, 요약은 갤럭시 AI '공유'로 넣기)");
+        gem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        gem.setTextColor(INK);
+        gem.setPadding(0, dp(10), 0, dp(4));
+        gem.setChecked(Store.geminiOn(this));
+        gem.setOnCheckedChangeListener((b, on) -> Store.put(this, Store.GEMINI_ON, on ? "1" : "0"));
+        logs.addView(gem);
+        logs.addView(tv("갤럭시 AI 요약 넣기: 삼성 전화앱 → 통화 기록 → 녹음 → 요약 화면에서 공유 → '신동아부동산 상담기록'을 고르면 방금 통화한 사람으로 자동 선택됩니다.", 13, SUB, false));
         audioStatus = permRow(logs, "4. 통화 녹음 읽기", "삼성 통화 자동녹음 파일을 찾아 요약합니다 (요약은 구글 시트에 등록한 Gemini 키로 처리)", "권한 요청", v ->
                 requestPermissions(new String[]{Recordings.permission()}, REQ_AUDIO));
         smsStatus = permRow(logs, "5. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->

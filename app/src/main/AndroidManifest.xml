@@ -37,6 +37,21 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 삼성 전화앱 통화 요약 '공유' 받기 -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="신동아부동산 상담기록"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- 방법 1: 전화 상태 감지 (연락처에 저장된 번호 포함 모든 전화) -->
         <receiver
             android:name=".CallReceiver"

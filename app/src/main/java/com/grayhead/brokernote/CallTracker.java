@@ -55,6 +55,10 @@ final class CallTracker {
         final long start = date, end = date + dur * 1000;
         final String fNumber = Phonebook.normalize(number);
 
+        Store.put(c, Store.LAST_CALL_NUMBER, fNumber);            // 갤럭시 AI 요약 공유 시 이 통화로 연결
+        Store.putLong(c, Store.LAST_CALL_DATE, date);
+        Store.put(c, Store.LAST_CALL_HEAD, head);
+
         Overlay.post(PopupManager::dismiss);   // 수신 팝업은 닫기
         Overlay.enqueue(c, cc -> buildCard(cc, who, head, when, start, end, fNumber));
     }
@@ -108,6 +112,11 @@ final class CallTracker {
         Overlay.postDelayed(() -> {
             if (!done[0] && memo.getText().length() == 0) factOnly.run();
         }, 5 * 60 * 1000);
+
+        if (!Store.geminiOn(c)) {
+            status.setText("갤럭시 AI 요약은 전화앱 요약 화면에서 '공유 → 신동아부동산'으로 넣을 수 있습니다.");
+            return card;
+        }
 
         // 녹음 찾기 → 요약
         new Thread(() -> {

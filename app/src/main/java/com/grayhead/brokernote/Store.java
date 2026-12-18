@@ -28,6 +28,12 @@ public final class Store {
     static final String LAST_COUNT = "last_count";
     static final String LAST_ERROR = "last_error";
     static final String BOOK_FILE = "phonebook.enc";
+    static final String GEMINI_ON = "gemini_on";            // "0"이면 Gemini 자동 요약 끔
+    static final String LAST_CALL_NUMBER = "last_call_number";
+    static final String LAST_CALL_DATE = "last_call_date";
+    static final String LAST_CALL_HEAD = "last_call_head";
+
+    static boolean geminiOn(Context c) { return !"0".equals(get(c, GEMINI_ON)); }
 
     private static final String ALIAS = "brokernote_key";
 
