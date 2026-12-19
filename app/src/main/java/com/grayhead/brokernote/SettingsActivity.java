@@ -261,6 +261,8 @@ public class SettingsActivity extends Activity {
         int pend = LogQueue.pending(this);
         if (pend > 0) s += "\n상담기록 전송 대기: " + pend + "건 (인터넷 연결 시 자동 전송)";
         if (!err.isEmpty()) s += "\n최근 오류: " + err;
+        String inc = Store.get(this, "diag_last_incoming");
+        s += "\n\n최근 수신 전화 감지: " + (inc.isEmpty() ? "아직 감지된 전화 없음 (2번 또는 3번 권한을 확인해 주세요)" : inc);
         syncStatus.setText(s);
     }
 

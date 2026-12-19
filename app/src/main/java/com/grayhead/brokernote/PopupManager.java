@@ -40,8 +40,14 @@ public final class PopupManager {
             if (n.equals(lastNumber) && now - lastAt < 15000) return;
             lastNumber = n; lastAt = now;
             JSONArray entries = Phonebook.lookup(c, n);
+            String result;
+            if (entries == null) result = "등록되지 않은 번호 (팝업 데이터 " + Phonebook.size(c) + "개 중 없음)";
+            else if (!Settings.canDrawOverlays(c)) result = "등록된 번호지만 '다른 앱 위에 표시' 권한이 꺼져 있음";
+            else result = "등록된 번호 → 팝업 표시";
+            Store.put(c, "diag_last_incoming", new java.text.SimpleDateFormat("M/d HH:mm:ss", java.util.Locale.KOREA)
+                    .format(new java.util.Date()) + "  " + formatPhone(n) + "\n→ " + result);
             if (entries != null) show(c, n, entries);
-            Sync.syncIfStale(c, 3L * 60 * 60 * 1000);
+            Sync.syncIfStale(c, 10L * 60 * 1000);
         });
     }
 

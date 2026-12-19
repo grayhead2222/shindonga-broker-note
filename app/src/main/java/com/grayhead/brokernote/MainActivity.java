@@ -135,9 +135,16 @@ public class MainActivity extends Activity {
         // 설정에서 주소·비밀키를 바꾸고 돌아오면 다시 열기
         String now = Store.get(this, Store.POPUP_URL) + "|" + Store.get(this, Store.POPUP_KEY);
         if (!now.equals(loadedFor)) openFromIntent(getIntent());
-        Sync.syncIfStale(this, 60L * 60 * 1000);
+        Sync.syncIfStale(this, 30L * 1000);
         LogQueue.flushAsync(this);
         SmsScanner.scanSentAsync(this);
+    }
+
+    /** 앱 화면에서 저장한 내용이 바로 팝업에 반영되도록, 앱을 나갈 때마다 팝업 데이터를 새로 받음 */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        Sync.syncIfStale(this, 20L * 1000);
     }
 
     @Override
