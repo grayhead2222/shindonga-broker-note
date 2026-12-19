@@ -66,6 +66,7 @@ function assertAccess_(k) {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('중개노트')
     .addItem('시트 구성 점검/생성', 'setup')
+    .addItem('연락처 → 세대정보 빈칸 채우기', 'applyContactsToUnits')
     .addItem('비밀키 새로 만들기', 'createPopupKey')
     .addItem('Gemini API 키 설정 (통화 녹음 요약)', 'setGeminiKey')
     .addToUi();
@@ -499,8 +500,69 @@ function importContacts_(rows) {
       out.push(head.map(h => toCell_(h, rec[h])));
     });
     if (out.length) sh.getRange(sh.getLastRow() + 1, 1, out.length, head.length).setValues(out);
-    return { added: out.length, skipped: skipped };
+    const filled = fillOwnersFromContacts_(rows);
+    return { added: out.length, skipped: skipped, ownersFilled: filled };
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * 연락처 중 역할이 소유자·임대인이고 관계가 비어 있는(본인으로 보이는) 것만,
+ * 세대정보의 소유자·소유자연락처가 비어 있을 때 채웁니다. 이미 적힌 내용은 바꾸지 않습니다.
+ * @return 채운 세대 수
+ */
+function fillOwnersFromContacts_(contacts) {
+  const D = v => String(v).replace(/동$/, '');
+  const cand = {};
+  (contacts || []).forEach(p => {
+    const role = String(p['역할'] || ''), rel = String(p['관계'] || '').trim();
+    if ((role !== '소유자' && role !== '임대인') || rel) return;
+    const k = D(p['동']) + '-' + String(p['호']);
+    if (!p['동'] || !p['호'] || cand[k]) return;
+    cand[k] = { name: String(p['이름'] || '').trim(), phone: normPhone_(p['연락처']) };
+  });
+  const keys = Object.keys(cand);
+  if (!keys.length) return 0;
+
+  const sh = getOrCreate_('세대정보');
+  const last = sh.getLastRow();
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  const cD = head.indexOf('동'), cH = head.indexOf('호'), cO = head.indexOf('소유자'), cP = head.indexOf('소유자연락처');
+  if (cD < 0 || cH < 0 || cO < 0 || cP < 0) return 0;
+  const data = last >= 2 ? sh.getRange(2, 1, last - 1, head.length).getValues() : [];
+  const rowOf = {};
+  data.forEach((r, i) => { rowOf[D(r[cD]) + '-' + String(r[cH])] = i; });
+
+  let filled = 0;
+  const appendRows = [];
+  keys.forEach(k => {
+    const c = cand[k];
+    const i = rowOf[k];
+    if (i === undefined) {
+      const [d, h] = k.split('-');
+      const rec = head.map(() => '');
+      rec[cD] = Number(d) || d; rec[cH] = Number(h) || h; rec[cO] = c.name; rec[cP] = c.phone;
+      appendRows.push(rec);
+      filled++;
+      return;
+    }
+    let changed = false;
+    if (!String(data[i][cO]).trim() && c.name) { data[i][cO] = c.name; changed = true; }
+    if (!String(data[i][cP]).trim() && c.phone) { data[i][cP] = c.phone; changed = true; }
+    if (changed) {
+      sh.getRange(i + 2, cO + 1).setValue(data[i][cO]);
+      sh.getRange(i + 2, cP + 1).setValue(data[i][cP]);
+      filled++;
+    }
+  });
+  if (appendRows.length) sh.getRange(sh.getLastRow() + 1, 1, appendRows.length, head.length).setValues(appendRows);
+  return filled;
+}
+
+/** 메뉴: 이미 들어와 있는 연락처 탭 전체를 기준으로 세대정보 빈칸 채우기 */
+function applyContactsToUnits() {
+  const n = fillOwnersFromContacts_(readSheet_('연락처'));
+  try { SpreadsheetApp.getUi().alert('세대정보 ' + n + '세대의 빈칸(소유자·소유자연락처)을 채웠습니다.'); } catch (e) {}
+  return n;
 }

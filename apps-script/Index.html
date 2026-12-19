@@ -234,11 +234,15 @@ function unitState(d,h){
   const ls = leaseStatus(c);
   const sale = unitListings(d,h).some(l => ACTIVE_LISTING.includes(l['상태']));
   let cls = ls || ((c && c['거래유형']==='매매') || (info && info['거주형태']==='자가') ? 'own' : '');
-  let name = '';
+  let name = '', faint = false;
   if(c && c['거래유형']!=='매매') name = c['임차인'] || '';
   else if(c) name = c['임차인'] || '';
   else if(info) name = info['소유자'] || '';
-  return {c, info, cls, sale, name};
+  if(!name){   // 이름이 없으면 관련 연락처 이름을 흐리게 표시
+    const p = (DB['연락처']||[]).find(x=>key(x['동'],x['호'])===key(d,h));
+    if(p){ name = [p['이름'],p['역할'],p['관계']].filter(Boolean).join(' ') || '관련 연락처'; faint = true; }
+  }
+  return {c, info, cls, sale, name, faint};
 }
 function dongs(){
   return DB['동구성'].map(r=>{
@@ -350,7 +354,7 @@ function viewMap(){
         (MAP_FILTER==='매물'&&s.sale) || (MAP_FILTER==='자가'&&s.cls==='own') || (MAP_FILTER.endsWith('평')&&LP[l]+'평'===MAP_FILTER);
       const ex = s.c && s.c['거래유형']!=='매매' && s.c['만료일'] ? '~'+String(s.c['만료일']).slice(2,7).replace('-','.') : (s.info&&s.info['평형']&&pyNum(s.info['평형'])!==LP[l]?pyNum(s.info['평형'])+'평':(s.info&&s.info['거주형태']||''));
       body += `<td><div class="u ${s.cls} ${match?'':'dim'}" onclick="openUnit('${D.dong}','${ho}')">
-        ${s.sale?'<span class="dot"></span>':''}<div class="ho">${ho}</div><div class="nm">${esc(s.name)}</div><div class="ex">${esc(ex)}</div></div></td>`;
+        ${s.sale?'<span class="dot"></span>':''}<div class="ho">${ho}</div><div class="nm"${s.faint?' style="opacity:.55;font-style:italic"':''}>${esc(s.name)}</div><div class="ex">${esc(ex)}</div></div></td>`;
     });
     body += '</tr>';
   }
