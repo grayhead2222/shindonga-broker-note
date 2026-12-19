@@ -10,8 +10,8 @@ android {
         applicationId 'com.grayhead.brokernote'
         minSdk 29
         targetSdk 34
-        versionCode 10
-        versionName '1.9'
+        versionCode 11
+        versionName '1.10'
     }
 
     // 개인용 앱: 업데이트 설치가 이어지도록 고정 서명 키를 씁니다 (비공개 저장소에만 보관)
@@ -32,6 +32,15 @@ android {
         debug {
             signingConfig signingConfigs.release
         }
+    }
+
+    buildFeatures { buildConfig true }
+
+    // full: 전체 기능(서브폰) / nosms: 문자 권한 제외(본폰 - 구글 플레이 프로텍트 사기앱 차단 회피)
+    flavorDimensions 'edition'
+    productFlavors {
+        full { dimension 'edition' }
+        nosms { dimension 'edition' }
     }
 
     compileOptions {

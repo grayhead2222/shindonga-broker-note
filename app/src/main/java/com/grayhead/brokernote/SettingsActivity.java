@@ -193,7 +193,10 @@ public class SettingsActivity extends Activity {
         logs.addView(tv("갤럭시 AI 요약 넣기: 삼성 전화앱 → 통화 기록 → 녹음 → 요약 화면에서 공유 → '신동아부동산 상담기록'을 고르면 방금 통화한 사람으로 자동 선택됩니다.", 13, SUB, false));
         audioStatus = permRow(logs, "5. 통화 녹음 읽기", "삼성 통화 자동녹음 파일을 찾아 요약합니다 (요약은 구글 시트에 등록한 Gemini 키로 처리)", "권한 요청", v ->
                 requestPermissions(new String[]{Recordings.permission()}, REQ_AUDIO));
-        smsStatus = permRow(logs, "6. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->
+        if ("nosms".equals(BuildConfig.FLAVOR)) {
+            smsStatus = new TextView(this);
+            logs.addView(tv("이 버전(본폰용)에는 문자 저장 기능이 없습니다. 구글 플레이 프로텍트가 문자 권한이 있는 직접 설치 앱을 막기 때문입니다.", 13, SUB, false));
+        } else smsStatus = permRow(logs, "6. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->
                 requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, REQ_SMS));
 
         // 폰 연락처 가져오기
@@ -260,7 +263,7 @@ public class SettingsActivity extends Activity {
         mark(phoneStatus, checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
         mark(audioStatus, checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED);
-        mark(smsStatus, checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+        if (!"nosms".equals(BuildConfig.FLAVOR)) mark(smsStatus, checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED);
         RoleManager rm = getSystemService(RoleManager.class);
         mark(roleStatus, rm != null && rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING));
