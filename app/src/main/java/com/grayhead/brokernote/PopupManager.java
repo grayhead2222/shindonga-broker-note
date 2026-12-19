@@ -31,6 +31,19 @@ public final class PopupManager {
     private static long lastAt = 0;
     private static final Runnable AUTO_CLOSE = PopupManager::dismiss;
 
+    /** 전화를 받은 뒤(통화 중) 정보 카드를 다시 띄움: 울리는 동안 전화 화면에 가려졌던 경우 대비 */
+    static void onAnswered(Context ctx) {
+        final Context c = ctx.getApplicationContext();
+        MAIN.postDelayed(() -> {
+            String n = lastNumber;
+            if (n == null || n.isEmpty() || System.currentTimeMillis() - lastAt > 3 * 60 * 1000) return;
+            JSONArray entries = Phonebook.lookup(c, n);
+            if (entries == null) return;
+            showOverlayOnly(c, n, entries);
+            diag(c, "통화 중 카드 표시");
+        }, 1200);
+    }
+
     /** 수신 번호가 등록된 번호면 팝업 (두 경로에서 동시에 와도 한 번만) */
     static void onIncoming(Context ctx, String rawNumber) {
         final Context c = ctx.getApplicationContext();
@@ -184,6 +197,11 @@ public final class PopupManager {
             if (startIncomingActivity(c, number, entries)) { diag(c, "잠금화면 위에 표시"); return; }
         }
 
+        showOverlayOnly(c, number, entries);
+    }
+
+    static void showOverlayOnly(Context c, String number, JSONArray entries) {
+        dismissOverlay();
         LinearLayout card = buildCard(c, number, entries, PopupManager::dismiss, q -> openUi(c, q));
         WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -230,6 +248,13 @@ public final class PopupManager {
     private static void diag(Context c, String msg) {
         String prev = Store.get(c, "diag_last_incoming");
         Store.put(c, "diag_last_incoming", prev + " · " + msg);
+    }
+
+    static void dismissOverlay() {
+        MAIN.removeCallbacks(AUTO_CLOSE);
+        if (current == null) return;
+        try { ((WindowManager) current.getContext().getSystemService(Context.WINDOW_SERVICE)).removeView(current); } catch (Exception ignored) {}
+        current = null;
     }
 
     static void dismiss() {

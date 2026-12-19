@@ -20,7 +20,8 @@ public class CallReceiver extends BroadcastReceiver {
             String number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
             if (number != null && !number.isEmpty()) PopupManager.onIncoming(context, number);   // 번호 없는 첫 알림은 무시
         } else if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(state)) {
-            IncomingActivity.closeIfOpen();   // 전화를 받으면 잠금화면 카드는 닫음 (화면 위 팝업은 그대로)
+            IncomingActivity.closeIfOpen();   // 전화를 받으면 잠금화면 카드는 닫고
+            PopupManager.onAnswered(context); // 통화 화면 위에 정보 카드를 다시 띄움
         } else if (TelephonyManager.EXTRA_STATE_IDLE.equals(state)
                 && !TelephonyManager.EXTRA_STATE_IDLE.equals(lastState)) {
             CallNotify.cancel(context);   // 통화가 끝나면 수신 정보 알림 정리

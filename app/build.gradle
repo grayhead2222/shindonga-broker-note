@@ -10,8 +10,8 @@ android {
         applicationId 'com.grayhead.brokernote'
         minSdk 29
         targetSdk 34
-        versionCode 13
-        versionName '1.12'
+        versionCode 14
+        versionName '1.13'
     }
 
     // 개인용 앱: 업데이트 설치가 이어지도록 고정 서명 키를 씁니다 (비공개 저장소에만 보관)

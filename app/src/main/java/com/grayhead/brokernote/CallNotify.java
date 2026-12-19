@@ -46,6 +46,7 @@ final class CallNotify {
         if (!enabled(c)) return false;
         String title = "", text = "", unit = "";
         StringBuilder big = new StringBuilder();
+        StringBuilder logsText = new StringBuilder();
         for (int i = 0; i < entries.length() && i < 3; i++) {
             JSONObject e = entries.optJSONObject(i);
             if (e == null) continue;
@@ -60,7 +61,11 @@ final class CallNotify {
             else big.append("\n").append(t);
             if (i == 0 && !e.optString("line").isEmpty()) big.append(e.optString("line"));
             JSONArray logs = e.optJSONArray("logs");
-            if (i == 0 && logs != null) for (int j = 0; j < logs.length() && j < 2; j++) big.append("\n• ").append(logs.optString(j));
+            if (i == 0 && logs != null) for (int j = 0; j < logs.length() && j < 2; j++) {
+                big.append("\n• ").append(logs.optString(j));
+                logsText.append(logsText.length() == 0 ? "" : "\n").append("• ").append(logs.optString(j));
+            }
+            if (i > 0) logsText.append(logsText.length() == 0 ? "" : "\n").append("또: ").append(t);
         }
         Intent open = new Intent(c, MainActivity.class);
         open.putExtra(MainActivity.EXTRA_QUERY, unit.isEmpty() ? "q=" + number : "unit=" + unit);
@@ -72,12 +77,23 @@ final class CallNotify {
                 .setContentTitle("신동아부동산 등록 번호 전화")
                 .setContentText(PopupManager.formatPhone(number))
                 .build();
+        android.widget.RemoteViews rv = new android.widget.RemoteViews(c.getPackageName(), R.layout.noti_caller);
+        rv.setTextViewText(R.id.n_tag, "신동아부동산 · " + PopupManager.formatPhone(number));
+        rv.setTextViewText(R.id.n_title, title.isEmpty() ? PopupManager.formatPhone(number) : title);
+        rv.setTextViewText(R.id.n_line, text);
+        rv.setViewVisibility(R.id.n_line, text.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        rv.setTextViewText(R.id.n_logs, logsText.toString());
+        rv.setViewVisibility(R.id.n_logs, logsText.length() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
+
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_fg)
                 .setColor(Ui.BRAND)
                 .setContentTitle(title.isEmpty() ? PopupManager.formatPhone(number) : title)
                 .setContentText(text.isEmpty() ? PopupManager.formatPhone(number) : text)
-                .setStyle(new Notification.BigTextStyle().bigText(big.length() == 0 ? PopupManager.formatPhone(number) : big.toString()))
+                .setStyle(new Notification.DecoratedCustomViewStyle())   // 큰 글씨 전용 모양
+                .setCustomContentView(rv)
+                .setCustomBigContentView(rv)
+                .setCustomHeadsUpContentView(rv)
                 .setSubText(PopupManager.formatPhone(number))
                 .setCategory(Notification.CATEGORY_STATUS)
                 .setVisibility("0".equals(Store.get(c, LOCK_DETAIL)) ? Notification.VISIBILITY_PRIVATE : Notification.VISIBILITY_PUBLIC)
