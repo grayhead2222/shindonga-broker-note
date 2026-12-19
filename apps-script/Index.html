@@ -74,7 +74,9 @@ table.grid .gap{width:6px;min-width:6px;padding:0;border-left:2px dashed var(--l
 /* 모달 */
 .sheet-bg{position:fixed;inset:0;background:rgba(15,20,30,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
 .sheet-bg.on{display:flex}
-.sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet-bg{overscroll-behavior:contain;touch-action:none}.sheet{touch-action:pan-y}
+body.lock{position:fixed;left:0;right:0;overflow:hidden}
+.sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
 @media(min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:18px}}
 .sheet .hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .sheet .hd h3{margin:0;font-size:17px;flex:1}
@@ -639,8 +641,11 @@ async function removeRec(sheet,id){
 }
 
 /* ═════════════ 공통 ═════════════ */
-function showSheet(html){ document.getElementById('sheet').innerHTML = html; document.getElementById('bg').classList.add('on'); document.getElementById('sheet').scrollTop=0; }
-function closeSheet(){ document.getElementById('bg').classList.remove('on'); }
+function showSheet(html){ document.getElementById('sheet').innerHTML = html; document.getElementById('bg').classList.add('on'); lockBody(true); document.getElementById('sheet').scrollTop=0; }
+function lockBody(on){ const b=document.body;
+  if(on){ if(b.classList.contains('lock')) return; window.__sy=window.scrollY||0; b.style.top=(-window.__sy)+'px'; b.classList.add('lock'); }
+  else { if(!b.classList.contains('lock')) return; b.classList.remove('lock'); b.style.top=''; window.scrollTo(0,window.__sy||0); } }
+function closeSheet(){ document.getElementById('bg').classList.remove('on'); lockBody(false); }
 function render(){
   if(!DB) return;
   const v = {home:viewHome, map:viewMap, list:viewList, client:viewClient, search:viewSearch}[VIEW];
