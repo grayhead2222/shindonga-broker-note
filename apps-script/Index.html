@@ -169,13 +169,23 @@ const FORMS = {
 };
 
 /* ═════════════ 데이터 통신 ═════════════ */
-const IS_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
-let KEY = null, LOC = {};   // 비밀키는 주소의 ?key= 로 받음
+const IS_APP = (typeof AndroidBridge !== 'undefined');   // 안드로이드 앱 안에서 직접 그린 화면
+const IS_GAS = !IS_APP && (typeof google !== 'undefined' && google.script && google.script.run);
+const LIVE = IS_APP || IS_GAS;
+let KEY = null, LOC = {};   // 웹앱: 비밀키는 주소의 ?key= 로 받음
 function locParams(){
-  if (KEY !== null || !IS_GAS) return Promise.resolve();
+  if (KEY !== null) return Promise.resolve();
+  if (IS_APP) { LOC = window.APP_PARAMS || {}; KEY = ''; return Promise.resolve(); }
+  if (!IS_GAS) return Promise.resolve();
   return new Promise(res => google.script.url.getLocation(loc => { LOC = (loc && loc.parameter) || {}; KEY = LOC.key || ''; res(); }));
 }
+const _pending = {}; let _seq = 0;
+window.__bridgeDone = (id, ok, val) => { const p = _pending[id]; if (!p) return; delete _pending[id]; ok ? p.res(val) : p.rej(new Error(val)); };
 function call(fn, ...args){
+  if (IS_APP) return locParams().then(() => new Promise((res,rej) => {
+    const id = 'c' + (++_seq); _pending[id] = {res, rej};
+    AndroidBridge.call(id, fn, JSON.stringify(args));   // 앱이 비밀키를 붙여 시트에 전달
+  }));
   if (IS_GAS) return locParams().then(() => new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](KEY, ...args)));
   return Promise.resolve(Demo[fn](...args));
 }
@@ -185,9 +195,9 @@ async function reload(){
   try{
     DB = await call('getAll');
     TODAY = DB.today;
-    document.getElementById('today').textContent = TODAY + (IS_GAS ? '' : ' · 미리보기(가상 데이터)');
+    document.getElementById('today').textContent = TODAY + (LIVE ? '' : ' · 미리보기(가상 데이터)');
     render();
-    if (IS_GAS && !reload._linked) {   // 안드로이드 팝업에서 넘어온 바로가기 (?unit=5-1203 / ?q=번호)
+    if (LIVE && !reload._linked) {   // 안드로이드 팝업에서 넘어온 바로가기 (?unit=5-1203 / ?q=번호)
       reload._linked = true;
       const p = LOC;
       if (p.unit) { const [d,h] = String(p.unit).split('-'); if (d && h) openUnit(d, h); }
@@ -301,7 +311,7 @@ function viewHome(){
       <span class="pill ${st==='미확인'?'p-due':'p-gray'}">${esc(st)}</span></div>`;
   };
   return `
-  ${IS_GAS?'':'<div class="demo">미리보기 화면입니다. 이름·연락처·금액은 모두 가상 데이터이며, 실제 앱은 사장님 구글 시트의 자료로 표시됩니다.</div>'}
+  ${LIVE?'':'<div class="demo">미리보기 화면입니다. 이름·연락처·금액은 모두 가상 데이터이며, 실제 앱은 사장님 구글 시트의 자료로 표시됩니다.</div>'}
   <div class="stats">
     <div class="stat"><b>${leaseCnt}</b><span>임대 관리</span></div>
     <div class="stat"><b style="color:var(--dueInk)">${due.length}</b><span>만료 임박</span></div>

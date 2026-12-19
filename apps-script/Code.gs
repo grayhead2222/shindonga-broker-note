@@ -40,6 +40,10 @@ const ID_PREFIX = { '계약': 'C', '매물': 'L', '고객': 'K', '상담기록':
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.api === 'phonebook') return phonebookResponse_(p.key);
+  if (p.api === 'ui') {   // 안드로이드 앱이 직접 그릴 화면 코드 (구글 안내 막대 없이 표시)
+    const body = keyOk_(p.key) ? { ok: true, html: HtmlService.createHtmlOutputFromFile('Index').getContent() } : { ok: false, error: 'key' };
+    return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(ContentService.MimeType.JSON);
+  }
   if (!isOwner_() && !keyOk_(p.key)) {
     return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">접근 권한이 없습니다.</p>');
   }
@@ -421,6 +425,7 @@ function doPost(e) {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (!keyOk_(req.key)) out = { ok: false, error: 'key' };
     else if (req.action === 'log') out = { ok: true, saved: saveRecord(req.key, '상담기록', req.row || {}) };
+    else if (req.action === 'rpc') out = { ok: true, result: rpc_(req.key, req.fn, req.args || []) };
     else if (req.action === 'importContacts') out = Object.assign({ ok: true }, importContacts_(req.rows || []));
     else if (req.action === 'summarize') out = { ok: true, summary: summarizeAudio_(req.audio, req.mime, req.context) };
     else out = { ok: false, error: 'action' };
@@ -565,4 +570,11 @@ function applyContactsToUnits() {
   const n = fillOwnersFromContacts_(readSheet_('연락처'));
   try { SpreadsheetApp.getUi().alert('세대정보 ' + n + '세대의 빈칸(소유자·소유자연락처)을 채웠습니다.'); } catch (e) {}
   return n;
+}
+
+/** 앱 화면에서 오는 데이터 요청 (비밀키 확인 후 허용된 함수만 실행) */
+function rpc_(key, fn, args) {
+  const allowed = { getAll: getAll, saveRecord: saveRecord, deleteRecord: deleteRecord };
+  if (!allowed[fn]) throw new Error('허용되지 않은 요청: ' + fn);
+  return allowed[fn].apply(null, [key].concat(args));
 }

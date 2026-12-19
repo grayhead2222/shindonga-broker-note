@@ -14,6 +14,34 @@ import java.nio.charset.StandardCharsets;
 final class Api {
     private Api() {}
 
+    /** GET ?api=…&key=… (화면 코드 받기 등) */
+    static JSONObject get(Context c, String api, int readTimeoutMs) throws Exception {
+        String base = Store.get(c, Store.POPUP_URL).trim();
+        String key = Store.getSecret(c, Store.POPUP_KEY).trim();
+        if (base.isEmpty() || key.isEmpty()) throw new Exception("설정에서 웹앱 주소와 비밀키를 먼저 입력해 주세요");
+        String next = base + (base.contains("?") ? "&" : "?") + "api=" + api + "&key=" + java.net.URLEncoder.encode(key, "UTF-8");
+        String text = null;
+        for (int hop = 0; text == null && next != null && hop < 5; hop++) {
+            HttpURLConnection g = (HttpURLConnection) new URL(next).openConnection();
+            g.setInstanceFollowRedirects(false);
+            g.setConnectTimeout(20000);
+            g.setReadTimeout(readTimeoutMs);
+            int gc = g.getResponseCode();
+            if (gc >= 300 && gc < 400) { next = g.getHeaderField("Location"); g.disconnect(); continue; }
+            if (gc != 200) { g.disconnect(); throw new Exception("서버 응답 오류 (" + gc + ")"); }
+            try (InputStream in = g.getInputStream()) { text = new String(Store.readAll(in), StandardCharsets.UTF_8); }
+            g.disconnect();
+        }
+        if (text == null) throw new Exception("서버에서 응답을 받지 못했습니다");
+        if (text.trim().startsWith("<")) throw new Exception("웹앱을 최신 코드로 '새 버전' 배포했는지, 액세스가 '모든 사용자'인지 확인해 주세요");
+        JSONObject res = new JSONObject(text);
+        if (!res.optBoolean("ok")) {
+            String err = res.optString("error");
+            throw new Exception("key".equals(err) ? "비밀키가 맞지 않습니다" : err);
+        }
+        return res;
+    }
+
     static JSONObject post(Context c, JSONObject body, int readTimeoutMs) throws Exception {
         String base = Store.get(c, Store.POPUP_URL).trim();
         String key = Store.getSecret(c, Store.POPUP_KEY).trim();

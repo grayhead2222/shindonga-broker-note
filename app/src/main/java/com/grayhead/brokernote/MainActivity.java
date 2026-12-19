@@ -10,7 +10,7 @@ import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -20,14 +20,24 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-/** 앱을 열면 바로 중개노트 화면 (구글 시트 웹앱을 비밀키로 열어 앱 안에 표시) */
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * 앱을 열면 바로 중개노트 화면.
+ * 화면 코드(Index.html)는 시트의 Apps Script에서 받아 앱이 직접 그리고(구글 안내 막대 없음),
+ * 데이터는 비밀키를 붙여 시트와 주고받습니다. 화면 코드는 휴대폰에 저장해 두어 다음에 빨리 열립니다.
+ */
 public class MainActivity extends Activity {
 
     static final String EXTRA_QUERY = "query";
     private static final int BRAND = 0xFF1F4E8C;
+    private static final String UI_CACHE = "ui_cache.enc";
+    private static final String BASE = "https://shindonga.app/";
 
     private WebView web;
     private ProgressBar progress;
+    private String loadedFor = "";
 
     private int dp(float v) { return PopupManager.dp(this, v); }
 
@@ -41,7 +51,34 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    /** 화면(JS)에서 부르는 통로: 시트 함수 호출을 대신 전달 */
+    private class Bridge {
+        @JavascriptInterface
+        public void call(String id, String fn, String argsJson) {
+            new Thread(() -> {
+                boolean ok;
+                String payload;
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("action", "rpc");
+                    body.put("fn", fn);
+                    body.put("args", new JSONArray(argsJson == null ? "[]" : argsJson));
+                    Object r = Api.post(MainActivity.this, body, 60000).opt("result");
+                    payload = r == null || r == JSONObject.NULL ? "null"
+                            : (r instanceof String ? JSONObject.quote((String) r) : r.toString());
+                    ok = true;
+                } catch (Exception e) {
+                    payload = JSONObject.quote(e.getMessage() == null ? e.toString() : e.getMessage());
+                    ok = false;
+                }
+                final String js = "window.__bridgeDone(" + JSONObject.quote(id) + "," + ok + "," + payload + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+                if (ok && !"getAll".equals(fn)) Sync.runAsync(MainActivity.this, null);   // 저장하면 팝업 데이터도 바로 갱신
+            }).start();
+        }
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -61,7 +98,7 @@ public class MainActivity extends Activity {
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        bar.addView(barButton("⟳ 새로고침", v -> { if (web != null) web.reload(); }));
+        bar.addView(barButton("⟳ 새로고침", v -> loadUi(null, true)));
         bar.addView(barButton("⚙ 설정", v -> startActivity(new Intent(this, SettingsActivity.class))));
         root.addView(bar, new LinearLayout.LayoutParams(-1, dp(40)));
 
@@ -75,8 +112,7 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setSupportMultipleWindows(false);
         ws.setTextZoom(100);
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.setWebChromeClient(new WebChromeClient() {   // confirm() 창과 진행 표시
             @Override public void onProgressChanged(WebView v, int p) {
                 progress.setProgress(p);
@@ -88,20 +124,23 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 String scheme = u.getScheme() == null ? "" : u.getScheme();
+                if (scheme.equals("app")) { loadUi(null, true); return true; }
                 if (scheme.equals("tel") || scheme.equals("sms") || scheme.equals("mailto")) {
                     try { startActivity(new Intent(scheme.equals("tel") ? Intent.ACTION_DIAL : Intent.ACTION_VIEW, u)); }
                     catch (ActivityNotFoundException ignored) {}
                     return true;
                 }
-                return false;   // 구글 웹앱 내부 이동은 앱 안에서
+                if (scheme.startsWith("http") && !u.toString().startsWith(BASE)) {   // 외부 링크는 브라우저로
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) {}
+                    return true;
+                }
+                return false;
             }
         });
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
 
-        if (!openFromIntent(getIntent())) {
-            startActivity(new Intent(this, SettingsActivity.class));
-        }
+        if (!openFromIntent(getIntent())) startActivity(new Intent(this, SettingsActivity.class));
     }
 
     @Override
@@ -111,36 +150,79 @@ public class MainActivity extends Activity {
         openFromIntent(intent);
     }
 
-    /** 설정이 있으면 화면을 열고 true */
+    private boolean configured() {
+        return !Store.get(this, Store.POPUP_URL).trim().isEmpty() && !Store.getSecret(this, Store.POPUP_KEY).trim().isEmpty();
+    }
+
+    /** 설정이 있으면 화면을 열고 true (팝업에서 넘어온 unit=, q= 바로가기 포함) */
     private boolean openFromIntent(Intent intent) {
-        String base = Store.get(this, Store.POPUP_URL).trim();
-        String key = Store.getSecret(this, Store.POPUP_KEY).trim();
-        if (base.isEmpty() || key.isEmpty()) return false;
+        if (!configured()) return false;
+        JSONObject params = new JSONObject();
         String extra = intent == null ? null : intent.getStringExtra(EXTRA_QUERY);
-        Uri.Builder b = Uri.parse(base).buildUpon().appendQueryParameter("key", key);
         if (extra != null && extra.contains("=")) {
             String[] kv = extra.split("=", 2);
-            b.appendQueryParameter(kv[0], kv[1]);
+            try { params.put(kv[0], kv[1]); } catch (Exception ignored) {}
         }
-        loadedFor = Store.get(this, Store.POPUP_URL) + "|" + Store.get(this, Store.POPUP_KEY);
-        web.loadUrl(b.build().toString());
+        loadUi(params, false);
         return true;
     }
 
-    private String loadedFor = "";
+    /** 화면 코드: 저장본으로 먼저 빨리 열고, 새 버전이 있으면 받아서 다시 그림 */
+    private void loadUi(JSONObject params, boolean forceNetwork) {
+        final JSONObject p = params == null ? new JSONObject() : params;
+        loadedFor = Store.get(this, Store.POPUP_URL) + "|" + Store.get(this, Store.POPUP_KEY);
+        final String cached = Store.readFile(this, UI_CACHE);
+        if (cached != null && !forceNetwork) show(cached, p);
+        else showMessage("화면을 불러오는 중…", false);
+        new Thread(() -> {
+            try {
+                String html = Api.get(this, "ui", 30000).optString("html");
+                if (html.isEmpty()) throw new Exception("화면 코드를 받지 못했습니다");
+                boolean changed = !html.equals(cached);
+                if (changed) Store.writeFile(this, UI_CACHE, html);
+                if (changed || cached == null || forceNetwork) runOnUiThread(() -> show(html, p));
+            } catch (Exception e) {
+                if (cached == null || forceNetwork) {
+                    final String msg = e.getMessage();
+                    runOnUiThread(() -> {
+                        if (cached != null) show(cached, p);
+                        else showMessage("화면을 불러오지 못했습니다.<br>" + escape(msg), true);
+                    });
+                }
+            }
+        }).start();
+    }
+
+    private void show(String html, JSONObject params) {
+        String inject = "<script>window.APP_PARAMS=" + params.toString() + ";</script>";
+        int i = html.indexOf("<head>");
+        String page = i >= 0 ? html.substring(0, i + 6) + inject + html.substring(i + 6) : inject + html;
+        web.loadDataWithBaseURL(BASE, page, "text/html", "utf-8", null);
+    }
+
+    private void showMessage(String msg, boolean retry) {
+        String html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+                + "<body style='font-family:sans-serif;padding:32px;color:#1d2433'><p>" + msg + "</p>"
+                + (retry ? "<p><a href='app://retry' style='color:#1f4e8c;font-weight:bold'>다시 시도</a> · 오른쪽 위 ⚙ 설정에서 주소와 비밀키를 확인해 주세요.</p>" : "")
+                + "</body></html>";
+        web.loadDataWithBaseURL(BASE, html, "text/html", "utf-8", null);
+    }
+
+    private static String escape(String s) {
+        return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // 설정에서 주소·비밀키를 바꾸고 돌아오면 다시 열기
         String now = Store.get(this, Store.POPUP_URL) + "|" + Store.get(this, Store.POPUP_KEY);
-        if (!now.equals(loadedFor)) openFromIntent(getIntent());
+        if (configured() && !now.equals(loadedFor)) loadUi(null, true);   // 설정에서 주소·키를 바꾸고 돌아온 경우
         Sync.syncIfStale(this, 30L * 1000);
         LogQueue.flushAsync(this);
         SmsScanner.scanSentAsync(this);
     }
 
-    /** 앱 화면에서 저장한 내용이 바로 팝업에 반영되도록, 앱을 나갈 때마다 팝업 데이터를 새로 받음 */
+    /** 앱을 나갈 때마다 팝업 데이터를 새로 받음 */
     @Override
     protected void onPause() {
         super.onPause();
@@ -149,7 +231,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        if (web != null) {
+            web.evaluateJavascript("(function(){var b=document.getElementById('bg');if(b&&b.classList.contains('on')){closeSheet();return 1}return 0})()",
+                    v -> { if (!"1".equals(v)) MainActivity.super.onBackPressed(); });
+        } else super.onBackPressed();
     }
 }
