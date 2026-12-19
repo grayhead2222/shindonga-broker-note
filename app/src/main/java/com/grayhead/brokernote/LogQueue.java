@@ -13,6 +13,7 @@ final class LogQueue {
     private LogQueue() {}
     private static final String FILE = "pending_logs.enc";
     private static final Object LOCK = new Object();
+    private static final java.util.concurrent.atomic.AtomicBoolean FLUSHING = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     static void add(Context ctx, JSONObject row) {
         final Context c = ctx.getApplicationContext();
@@ -35,8 +36,13 @@ final class LogQueue {
 
     static int pending(Context c) { synchronized (LOCK) { return load(c).length(); } }
 
-    /** 보낸 건수 */
+    /** 보낸 건수 (동시에 두 번 보내지 않도록 한 번에 하나만 실행) */
     static int flushBlocking(Context c) {
+        if (!FLUSHING.compareAndSet(false, true)) return 0;
+        try { return flushInner(c); } finally { FLUSHING.set(false); }
+    }
+
+    private static int flushInner(Context c) {
         int sent = 0;
         while (true) {
             JSONObject row;

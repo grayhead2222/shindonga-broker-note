@@ -168,7 +168,7 @@ public class SettingsActivity extends Activity {
             }
         });
 
-        notiStatus = permRow(perms, "4. 전화 수신 정보 알림 (권장)", "삼성 전화 화면이 팝업을 가릴 때도 화면 위쪽 알림으로 세대·계약 정보를 보여줍니다. 잠금화면에는 '등록 번호 전화'만 표시됩니다", "알림 허용", v -> {
+        notiStatus = permRow(perms, "4. 전화 수신 정보 알림 (권장)", "삼성 전화 화면이 팝업을 가릴 때도 화면 위쪽 알림으로 세대·계약 정보를 보여줍니다. 잠금화면 표시 여부는 아래 스위치로 정합니다", "알림 허용", v -> {
             CallNotify.ensureChannel(this);
             if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTI);
@@ -178,6 +178,16 @@ public class SettingsActivity extends Activity {
                         .putExtra(Settings.EXTRA_CHANNEL_ID, CallNotify.CHANNEL));
             }
         });
+
+        android.widget.Switch lockSw = new android.widget.Switch(this);
+        lockSw.setText("잠금화면에서도 알림 내용(이름·동호수·계약) 보기");
+        lockSw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        lockSw.setTextColor(INK);
+        lockSw.setPadding(0, dp(6), 0, dp(4));
+        lockSw.setChecked(!"0".equals(Store.get(this, CallNotify.LOCK_DETAIL)));
+        lockSw.setOnCheckedChangeListener((b, on) -> Store.put(this, CallNotify.LOCK_DETAIL, on ? "1" : "0"));
+        perms.addView(lockSw);
+        perms.addView(tv("끄면 잠금화면에는 '등록 번호 전화'만 보이고, 잠금을 풀어야 내용이 보입니다.", 12, SUB, false));
 
         // 상담기록 자동 연동
         LinearLayout logs = card(root, "상담기록 연동");

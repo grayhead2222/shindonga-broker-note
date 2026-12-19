@@ -18,8 +18,9 @@ import org.json.JSONObject;
 final class CallNotify {
     private CallNotify() {}
 
-    static final String CHANNEL = "incoming_info";
-    private static final int ID = 7101;
+    static final String CHANNEL = "incoming_info2";
+    static final String LOCK_DETAIL = "lock_detail";   // "0"이면 잠금화면에는 요약만
+    private static int lastId = 0;
 
     static void ensureChannel(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -28,8 +29,8 @@ final class CallNotify {
         ch.setDescription("등록된 번호로 전화가 오면 세대·계약 정보를 알려줍니다");
         ch.setSound(null, null);          // 전화 벨소리와 겹치지 않게 소리 없음
         ch.enableVibration(false);
-        ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         nm.createNotificationChannel(ch);
+        if (nm.getNotificationChannel("incoming_info") != null) nm.deleteNotificationChannel("incoming_info");   // 예전 채널 정리
     }
 
     static boolean enabled(Context c) {
@@ -79,7 +80,9 @@ final class CallNotify {
                 .setStyle(new Notification.BigTextStyle().bigText(big.length() == 0 ? PopupManager.formatPhone(number) : big.toString()))
                 .setSubText(PopupManager.formatPhone(number))
                 .setCategory(Notification.CATEGORY_STATUS)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setVisibility("0".equals(Store.get(c, LOCK_DETAIL)) ? Notification.VISIBILITY_PRIVATE : Notification.VISIBILITY_PUBLIC)
+                .setShowWhen(true)
+                .setOnlyAlertOnce(false)
                 .setPublicVersion(pub)
                 .setContentIntent(pi)
                 .setAutoCancel(true)
@@ -87,11 +90,20 @@ final class CallNotify {
                 .addAction(new Notification.Action.Builder(null, "중개노트에서 보기", pi).build())
                 .build();
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        try { nm.notify(ID, n); return true; } catch (Exception e) { return false; }
+        try {
+            if (lastId != 0) nm.cancel(lastId);
+            lastId = 7100 + (int) (System.currentTimeMillis() % 100000);   // 전화마다 새 알림 → 매번 화면 위쪽에 내려옴
+            nm.notify(lastId, n);
+            Store.put(c, "noti_last_id", String.valueOf(lastId));
+            return true;
+        } catch (Exception e) { return false; }
     }
 
     static void cancel(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm != null) nm.cancel(ID);
+        if (nm == null) return;
+        int id = lastId;
+        if (id == 0) try { id = Integer.parseInt(Store.get(c, "noti_last_id")); } catch (Exception ignored) {}
+        if (id != 0) nm.cancel(id);
     }
 }

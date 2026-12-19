@@ -47,6 +47,8 @@ final class Who {
     JSONObject row(String when, String content) {
         JSONObject r = new JSONObject();
         try {
+            // 고유번호: 같은 기록이 두 번 전송돼도 시트에는 한 줄만 남음
+            r.put("ID", "G" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36));
             r.put("일시", when);
             r.put("동", dong);
             r.put("호", ho);

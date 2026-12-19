@@ -601,13 +601,21 @@ function autoEnd(){ // 잔금일 입력 시 만료일 자동(2년)
     const p=n=>String(n).padStart(2,'0'); f.만료일.value = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
   });
 }
+const ID_PFX = {계약:'C', 매물:'L', 고객:'K', 상담기록:'G', 연락처:'P'};
+let SAVING = false;
 async function submitForm(e, sheet, id){
   e.preventDefault();
+  if (SAVING) return;   // 저장 버튼 연타 방지
   const fd = new FormData(e.target); const rec = {};
   fd.forEach((v,k)=>{ rec[k] = (k==='일시') ? String(v).replace('T',' ') : v; });
   if(id) rec.ID = id;
+  else if(ID_PFX[sheet]) rec.ID = ID_PFX[sheet] + Date.now().toString(36) + Math.random().toString(36).slice(2,5);   // 고유번호: 두 번 전송돼도 한 줄
   if(rec['동']!==undefined && rec['호']!==undefined && !String(rec['호']).trim() && sheet!=='상담기록'){ toast('호수를 입력해 주세요'); return; }
-  await save(sheet, rec, true);
+  SAVING = true;
+  const btn = e.target.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = '저장 중…'; }
+  try { await save(sheet, rec, true); }
+  catch(err) { if (btn) { btn.disabled = false; btn.textContent = '저장'; } return; }
+  finally { SAVING = false; }
   if(rec['동'] && rec['호']) openUnit(rec['동'], rec['호']); else closeSheet();
 }
 async function save(sheet, rec, msg){
