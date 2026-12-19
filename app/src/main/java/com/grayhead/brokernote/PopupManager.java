@@ -64,10 +64,9 @@ public final class PopupManager {
         return t;
     }
 
-    static void show(Context c, String number, JSONArray entries) {
-        if (!Settings.canDrawOverlays(c)) return;
-        dismiss();
-
+    /** 수신 전화 카드 (화면 위 팝업과 잠금화면용 화면에서 같이 씀) */
+    static LinearLayout buildCard(Context c, String number, JSONArray entries, Runnable onClose,
+                                  java.util.function.Consumer<String> onOpen) {
         final int ink = 0xFF1D2433, sub = 0xFF5B6476, brand = 0xFF1F4E8C;
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -91,7 +90,7 @@ public final class PopupManager {
         head.addView(num, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView close = text(c, "✕", 20, sub, false);
         close.setPadding(dp(c, 10), 0, dp(c, 2), 0);
-        close.setOnClickListener(v -> dismiss());
+        close.setOnClickListener(v -> onClose.run());
         head.addView(close);
         card.addView(head);
 
@@ -134,17 +133,41 @@ public final class PopupManager {
         final String fUnit = firstUnit;
         open.setOnClickListener(v -> {
             String q = fUnit.isEmpty() ? "q=" + number : "unit=" + fUnit;
-            openUi(c, q);
-            dismiss();
+            onClose.run();
+            onOpen.accept(q);
         });
         btns.addView(open, new LinearLayout.LayoutParams(0, -2, 1f));
         Button later = new Button(c);
         later.setText("닫기");
         later.setAllCaps(false);
-        later.setOnClickListener(v -> dismiss());
+        later.setOnClickListener(v -> onClose.run());
         btns.addView(later);
         card.addView(btns);
 
+        return card;
+    }
+
+    static void show(Context c, String number, JSONArray entries) {
+        if (!Settings.canDrawOverlays(c)) return;
+        dismiss();
+
+        // 화면이 잠겨 있으면 화면 위 팝업이 잠금화면 뒤에 가려지므로, 잠금화면 위에 뜨는 화면으로 띄움
+        android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+        if (km != null && km.isKeyguardLocked()) {
+            try {
+                android.content.Intent i = new android.content.Intent(c, IncomingActivity.class);
+                i.putExtra("number", number);
+                i.putExtra("entries", entries.toString());
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                c.startActivity(i);
+                diag(c, "잠금화면 위에 표시");
+                return;
+            } catch (Exception e) {
+                diag(c, "잠금화면 표시 실패: " + e.getMessage());
+            }
+        }
+
+        LinearLayout card = buildCard(c, number, entries, PopupManager::dismiss, q -> openUi(c, q));
         WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -152,9 +175,10 @@ public final class PopupManager {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
+        // 위쪽(삼성 전화 알림 배너)과 아래쪽(받기·거절 버튼)을 피해 화면 가운데쯤에 표시. 끌어서 옮길 수 있음
         lp.gravity = Gravity.TOP;
         lp.x = 0;
-        lp.y = dp(c, 90);
+        lp.y = (int) (c.getResources().getDisplayMetrics().heightPixels * 0.30);
         lp.horizontalMargin = 0.03f;
 
         // 위아래로 끌어서 옮길 수 있게
@@ -177,10 +201,19 @@ public final class PopupManager {
             current = card;
             MAIN.removeCallbacks(AUTO_CLOSE);
             MAIN.postDelayed(AUTO_CLOSE, 90_000);
-        } catch (Exception ignored) {}
+            diag(c, "화면 위 팝업 표시");
+        } catch (Exception e) {
+            diag(c, "화면 위 팝업 실패: " + e.getMessage());
+        }
+    }
+
+    private static void diag(Context c, String msg) {
+        String prev = Store.get(c, "diag_last_incoming");
+        Store.put(c, "diag_last_incoming", prev + " · " + msg);
     }
 
     static void dismiss() {
+        IncomingActivity.closeIfOpen();
         MAIN.removeCallbacks(AUTO_CLOSE);
         if (current == null) return;
         try {

@@ -19,6 +19,8 @@ public class CallReceiver extends BroadcastReceiver {
         if (TelephonyManager.EXTRA_STATE_RINGING.equals(state)) {
             String number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
             if (number != null && !number.isEmpty()) PopupManager.onIncoming(context, number);   // 번호 없는 첫 알림은 무시
+        } else if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(state)) {
+            IncomingActivity.closeIfOpen();   // 전화를 받으면 잠금화면 카드는 닫음 (화면 위 팝업은 그대로)
         } else if (TelephonyManager.EXTRA_STATE_IDLE.equals(state)
                 && !TelephonyManager.EXTRA_STATE_IDLE.equals(lastState)) {
             final PendingResult pr = goAsync();
