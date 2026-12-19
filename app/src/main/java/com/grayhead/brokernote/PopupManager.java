@@ -42,7 +42,7 @@ public final class PopupManager {
             JSONArray entries = Phonebook.lookup(c, n);
             String result;
             if (entries == null) result = "등록되지 않은 번호 (팝업 데이터 " + Phonebook.size(c) + "개 중 없음)";
-            else if (!Settings.canDrawOverlays(c)) result = "등록된 번호지만 '다른 앱 위에 표시' 권한이 꺼져 있음";
+            else if (!canOverlay(c)) result = "등록된 번호 (권한 확인이 '꺼짐'으로 나와도 표시를 시도함)";
             else result = "등록된 번호 → 팝업 표시";
             Store.put(c, "diag_last_incoming", new java.text.SimpleDateFormat("M/d HH:mm:ss", java.util.Locale.KOREA)
                     .format(new java.util.Date()) + "  " + formatPhone(n) + "\n→ " + result);
@@ -147,24 +147,40 @@ public final class PopupManager {
         return card;
     }
 
+    /** 다른 앱 위에 표시 권한 (일부 기종은 화면 뒤에서 canDrawOverlays가 잘못 false를 돌려줘 AppOps로도 확인) */
+    static boolean canOverlay(Context c) {
+        if (Settings.canDrawOverlays(c)) return true;
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager) c.getSystemService(Context.APP_OPS_SERVICE);
+            int mode = ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,
+                    android.os.Process.myUid(), c.getPackageName());
+            return mode == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean startIncomingActivity(Context c, String number, JSONArray entries) {
+        try {
+            android.content.Intent i = new android.content.Intent(c, IncomingActivity.class);
+            i.putExtra("number", number);
+            i.putExtra("entries", entries.toString());
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            c.startActivity(i);
+            return true;
+        } catch (Exception e) {
+            diag(c, "전용 화면 실패: " + e.getMessage());
+            return false;
+        }
+    }
+
     static void show(Context c, String number, JSONArray entries) {
-        if (!Settings.canDrawOverlays(c)) return;
-        dismiss();
+        dismiss();   // 권한 확인 결과와 상관없이 일단 표시를 시도
 
         // 화면이 잠겨 있으면 화면 위 팝업이 잠금화면 뒤에 가려지므로, 잠금화면 위에 뜨는 화면으로 띄움
         android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         if (km != null && km.isKeyguardLocked()) {
-            try {
-                android.content.Intent i = new android.content.Intent(c, IncomingActivity.class);
-                i.putExtra("number", number);
-                i.putExtra("entries", entries.toString());
-                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                c.startActivity(i);
-                diag(c, "잠금화면 위에 표시");
-                return;
-            } catch (Exception e) {
-                diag(c, "잠금화면 표시 실패: " + e.getMessage());
-            }
+            if (startIncomingActivity(c, number, entries)) { diag(c, "잠금화면 위에 표시"); return; }
         }
 
         LinearLayout card = buildCard(c, number, entries, PopupManager::dismiss, q -> openUi(c, q));
@@ -203,7 +219,8 @@ public final class PopupManager {
             MAIN.postDelayed(AUTO_CLOSE, 90_000);
             diag(c, "화면 위 팝업 표시");
         } catch (Exception e) {
-            diag(c, "화면 위 팝업 실패: " + e.getMessage());
+            diag(c, "화면 위 팝업 실패(" + e.getClass().getSimpleName() + ") → 전용 화면으로 표시");
+            startIncomingActivity(c, number, entries);
         }
     }
 

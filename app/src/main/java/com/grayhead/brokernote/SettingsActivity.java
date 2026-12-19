@@ -244,7 +244,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void refresh() {
-        mark(overlayStatus, Settings.canDrawOverlays(this));
+        mark(overlayStatus, PopupManager.canOverlay(this));
         mark(phoneStatus, checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
         mark(audioStatus, checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED);
@@ -267,10 +267,6 @@ public class SettingsActivity extends Activity {
     }
 
     private void previewPopup() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "먼저 '다른 앱 위에 표시'를 허용해 주세요", Toast.LENGTH_LONG).show();
-            return;
-        }
         String n = Phonebook.anyNumber(this);
         JSONArray entries = n == null ? null : Phonebook.lookup(this, n);
         if (entries == null) {

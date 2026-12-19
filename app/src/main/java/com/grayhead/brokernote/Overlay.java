@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -25,7 +24,6 @@ final class Overlay {
     static void enqueue(Context ctx, Card card) {
         appCtx = ctx.getApplicationContext();
         MAIN.post(() -> {
-            if (!Settings.canDrawOverlays(appCtx)) return;
             QUEUE.add(card);
             if (current == null) showNext();
         });
