@@ -176,6 +176,7 @@ public final class PopupManager {
 
     static void show(Context c, String number, JSONArray entries) {
         dismiss();   // 권한 확인 결과와 상관없이 일단 표시를 시도
+        diag(c, CallNotify.show(c, number, entries) ? "알림 표시" : "알림 꺼짐(설정 4번)");
 
         // 화면이 잠겨 있으면 화면 위 팝업이 잠금화면 뒤에 가려지므로, 잠금화면 위에 뜨는 화면으로 띄움
         android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
@@ -218,6 +219,8 @@ public final class PopupManager {
             MAIN.removeCallbacks(AUTO_CLOSE);
             MAIN.postDelayed(AUTO_CLOSE, 90_000);
             diag(c, "화면 위 팝업 표시");
+            final View shown = card;
+            MAIN.postDelayed(() -> { if (shown == current && !shown.isShown()) diag(c, "(전화 화면에 가려짐)"); }, 1500);
         } catch (Exception e) {
             diag(c, "화면 위 팝업 실패(" + e.getClass().getSimpleName() + ") → 전용 화면으로 표시");
             startIncomingActivity(c, number, entries);

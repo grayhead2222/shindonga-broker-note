@@ -30,10 +30,10 @@ import java.util.Locale;
 /** 설정 화면: 연결(주소·비밀키) · 팝업 데이터 동기화 · 팝업 권한 */
 public class SettingsActivity extends Activity {
 
-    private static final int REQ_PERMS = 11, REQ_ROLE = 12, REQ_AUDIO = 13, REQ_SMS = 14;
+    private static final int REQ_PERMS = 11, REQ_ROLE = 12, REQ_AUDIO = 13, REQ_SMS = 14, REQ_NOTI = 15;
     private static final int INK = 0xFF1D2433, SUB = 0xFF6B7385, BRAND = 0xFF1F4E8C, OK = 0xFF1E9E63, WARN = 0xFFB42318;
 
-    private TextView syncStatus, overlayStatus, phoneStatus, roleStatus, audioStatus, smsStatus;
+    private TextView syncStatus, overlayStatus, phoneStatus, roleStatus, audioStatus, smsStatus, notiStatus;
     private EditText appUrl, appKey;
 
     private int dp(float v) { return PopupManager.dp(this, v); }
@@ -154,7 +154,7 @@ public class SettingsActivity extends Activity {
 
         // ② 팝업 권한
         LinearLayout perms = card(root, "전화 팝업 설정");
-        perms.addView(tv("기본 전화앱은 그대로 쓰고, 등록된 번호로 전화가 오면 화면 위에 카드가 뜹니다. 아래 1번은 꼭 필요하고, 2·3번 중 하나 이상 켜 주세요(둘 다 켜도 팝업은 한 번만 뜹니다).", 13, SUB, false));
+        perms.addView(tv("기본 전화앱은 그대로 쓰고, 등록된 번호로 전화가 오면 화면 위에 카드가 뜹니다. 2번(또는 3번)과 4번 알림을 켜 주세요. 1번 팝업은 삼성 전화 화면에 가려질 수 있어 4번 알림으로도 함께 보여줍니다.", 13, SUB, false));
         overlayStatus = permRow(perms, "1. 다른 앱 위에 표시", "전화 화면 위에 카드를 띄우는 권한", "설정 열기", v ->
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
         phoneStatus = permRow(perms, "2. 전화 상태 · 통화 기록", "연락처에 저장된 번호를 포함해 모든 수신 전화 번호를 확인합니다 (번호 확인에만 사용)", "권한 요청", v ->
@@ -165,6 +165,17 @@ public class SettingsActivity extends Activity {
                 startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), REQ_ROLE);
             } else {
                 Toast.makeText(this, "이 휴대폰에서는 지원하지 않습니다. 2번 권한을 사용해 주세요", Toast.LENGTH_LONG).show();
+            }
+        });
+
+        notiStatus = permRow(perms, "4. 전화 수신 정보 알림 (권장)", "삼성 전화 화면이 팝업을 가릴 때도 화면 위쪽 알림으로 세대·계약 정보를 보여줍니다. 잠금화면에는 '등록 번호 전화'만 표시됩니다", "알림 허용", v -> {
+            CallNotify.ensureChannel(this);
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTI);
+            } else {
+                startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, CallNotify.CHANNEL));
             }
         });
 
@@ -180,9 +191,9 @@ public class SettingsActivity extends Activity {
         gem.setOnCheckedChangeListener((b, on) -> Store.put(this, Store.GEMINI_ON, on ? "1" : "0"));
         logs.addView(gem);
         logs.addView(tv("갤럭시 AI 요약 넣기: 삼성 전화앱 → 통화 기록 → 녹음 → 요약 화면에서 공유 → '신동아부동산 상담기록'을 고르면 방금 통화한 사람으로 자동 선택됩니다.", 13, SUB, false));
-        audioStatus = permRow(logs, "4. 통화 녹음 읽기", "삼성 통화 자동녹음 파일을 찾아 요약합니다 (요약은 구글 시트에 등록한 Gemini 키로 처리)", "권한 요청", v ->
+        audioStatus = permRow(logs, "5. 통화 녹음 읽기", "삼성 통화 자동녹음 파일을 찾아 요약합니다 (요약은 구글 시트에 등록한 Gemini 키로 처리)", "권한 요청", v ->
                 requestPermissions(new String[]{Recordings.permission()}, REQ_AUDIO));
-        smsStatus = permRow(logs, "5. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->
+        smsStatus = permRow(logs, "6. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->
                 requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, REQ_SMS));
 
         // 폰 연락처 가져오기
@@ -245,6 +256,7 @@ public class SettingsActivity extends Activity {
 
     private void refresh() {
         mark(overlayStatus, PopupManager.canOverlay(this));
+        mark(notiStatus, CallNotify.enabled(this));
         mark(phoneStatus, checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
         mark(audioStatus, checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED);

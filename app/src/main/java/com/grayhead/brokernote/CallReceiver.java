@@ -23,6 +23,7 @@ public class CallReceiver extends BroadcastReceiver {
             IncomingActivity.closeIfOpen();   // 전화를 받으면 잠금화면 카드는 닫음 (화면 위 팝업은 그대로)
         } else if (TelephonyManager.EXTRA_STATE_IDLE.equals(state)
                 && !TelephonyManager.EXTRA_STATE_IDLE.equals(lastState)) {
+            CallNotify.cancel(context);   // 통화가 끝나면 수신 정보 알림 정리
             final PendingResult pr = goAsync();
             final Context c = context.getApplicationContext();
             new Thread(() -> {
