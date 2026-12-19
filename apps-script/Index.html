@@ -91,6 +91,7 @@ body.lock{position:fixed;left:0;right:0;overflow:hidden}
 .btn.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
 .btn.sm{padding:4px 9px;font-size:12px;border-radius:8px}
 .btn.del{color:var(--dueInk)}
+.btn:active{transform:scale(.96);background:#eef2fa}.btn.rn.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
 a.tel{color:var(--brand);text-decoration:none;font-weight:600}
 form .f{margin-bottom:10px}
 form label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
@@ -214,7 +215,7 @@ function showErr(e){ document.getElementById('view').innerHTML = `<div class="ca
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const key = (d,h) => `${String(d).replace(/동$/,'')}-${h}`;
 function days(dateStr){ if(!dateStr) return null; return Math.round((new Date(dateStr+'T00:00:00') - new Date(TODAY+'T00:00:00'))/86400000); }
-function won(v){ v = Number(v); if(!v) return ''; if(v>=10000){ const e=Math.floor(v/10000), m=v%10000; return e+'억'+(m?' '+m.toLocaleString():''); } return v.toLocaleString()+'만'; }
+function won(v){ v = Number(String(v).replace(/[^0-9.]/g,'')); if(!v) return ''; if(v>=10000000) v=Math.round(v/10000); if(v>=10000){ const e=Math.floor(v/10000), m=v%10000; return e+'억'+(m?' '+m.toLocaleString():''); } return v.toLocaleString()+'만'; }
 function price(r){ const p = r['보증금'] ?? r['가격']; const m = Number(r['월세']); return (won(p)||'-') + (m ? ' / ' + m + '만' : ''); }
 function phone(n){ let d=String(n??'').replace(/[^0-9]/g,''); if(!d) return ''; if(d.startsWith('82')&&d.length>=11) d='0'+d.slice(2); else if(d[0]!=='0') d='0'+d;
   if(d.length===11) return d.slice(0,3)+'-'+d.slice(3,7)+'-'+d.slice(7); if(d.length===10) return d.startsWith('02')? '02-'+d.slice(2,6)+'-'+d.slice(6) : d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6); if(d.length===9&&d.startsWith('02')) return '02-'+d.slice(2,5)+'-'+d.slice(5); return d; }
@@ -410,7 +411,7 @@ function openUnit(d,h){
       <div>재계약</div><div><b>${esc(c['재계약상태']||'미확인')}</b> ${c['확인일']?'('+esc(c['확인일'])+' 확인)':''}</div>`:''}
       ${c['메모']?`<div>메모</div><div>${esc(c['메모'])}</div>`:''}
     </div>
-    ${c['거래유형']!=='매매'?`<div class="btns">${['연락중','재계약예정','갱신권행사','퇴거예정','갱신완료'].map(x=>`<button class="btn sm" onclick="setRenew('${esc(c.ID)}','${x}')">${x}</button>`).join('')}</div>`:''}`;
+    ${c['거래유형']!=='매매'?`<div class="btns">${['연락중','재계약예정','갱신권행사','퇴거예정','갱신완료'].map(x=>`<button class="btn sm rn ${(c['재계약상태']||'')===x?'on':''}" onclick="setRenew('${esc(c.ID)}','${x}')">${x}</button>`).join('')}</div>`:''}`;
   }
   const html = `
   <div class="hd"><h3>${d}동 ${h}호 ${unitPy(d,h)?'· '+esc(unitPy(d,h))+'평':''}</h3><button class="x" onclick="closeSheet()">✕</button></div>
@@ -435,9 +436,20 @@ function openUnit(d,h){
 }
 async function setRenew(id, st){
   const c = DB['계약'].find(x=>x.ID===id); if(!c) return;
-  const rec = {ID:id, 재계약상태:st, 확인일:TODAY};
-  await save('계약', rec, false);
-  openUnit(c['동'], c['호']);
+  const prev = {재계약상태:c['재계약상태'], 확인일:c['확인일']};
+  const sh = document.getElementById('sheet'), y = sh.scrollTop;
+  // 화면에 먼저 바로 반영하고, 저장은 뒤에서 진행
+  Object.assign(c, {재계약상태:st, 확인일:TODAY});
+  openUnit(c['동'], c['호']); sh.scrollTop = y; render();
+  toast('재계약: '+st+' · 저장 중…');
+  try{
+    await call('saveRecord', '계약', {ID:id, 재계약상태:st, 확인일:TODAY});
+    toast('재계약: '+st+' · 저장 완료');
+  }catch(err){
+    Object.assign(c, prev);
+    if(document.getElementById('bg').classList.contains('on')){ const y2=sh.scrollTop; openUnit(c['동'], c['호']); sh.scrollTop=y2; }
+    render(); toast('저장 실패: '+(err.message||err));
+  }
 }
 
 /* ═════════════ 화면: 매물 ═════════════ */
