@@ -48,7 +48,7 @@ function doGet(e) {
     return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">접근 권한이 없습니다.</p>');
   }
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('신동아 중개노트')
+    .setTitle('신동아부동산')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover')
     .addMetaTag('apple-mobile-web-app-capable', 'yes')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

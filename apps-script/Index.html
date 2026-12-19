@@ -4,7 +4,7 @@
 <base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>신동아 중개노트</title>
+<title>신동아부동산</title>
 <style>
 :root{
   --bg:#f4f5f7; --card:#fff; --ink:#1d2433; --sub:#6b7385; --line:#e3e6ec;
@@ -105,7 +105,7 @@ form textarea{min-height:70px}
 </head>
 <body>
 <header>
-  <h1>신동아 중개노트<div class="sub" id="today"></div></h1>
+  <h1>신동아부동산<div class="sub" id="today"></div></h1>
   <button onclick="reload()">새로고침</button>
 </header>
 <main id="view"><div class="loading">불러오는 중…</div></main>
@@ -172,6 +172,7 @@ const FORMS = {
 const IS_APP = (typeof AndroidBridge !== 'undefined');   // 안드로이드 앱 안에서 직접 그린 화면
 const IS_GAS = !IS_APP && (typeof google !== 'undefined' && google.script && google.script.run);
 const LIVE = IS_APP || IS_GAS;
+if (IS_APP) document.querySelector('header').style.display = 'none';   // 앱 위쪽 막대에 제목·새로고침이 있음
 let KEY = null, LOC = {};   // 웹앱: 비밀키는 주소의 ?key= 로 받음
 function locParams(){
   if (KEY !== null) return Promise.resolve();
