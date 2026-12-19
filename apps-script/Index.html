@@ -214,7 +214,9 @@ const key = (d,h) => `${String(d).replace(/동$/,'')}-${h}`;
 function days(dateStr){ if(!dateStr) return null; return Math.round((new Date(dateStr+'T00:00:00') - new Date(TODAY+'T00:00:00'))/86400000); }
 function won(v){ v = Number(v); if(!v) return ''; if(v>=10000){ const e=Math.floor(v/10000), m=v%10000; return e+'억'+(m?' '+m.toLocaleString():''); } return v.toLocaleString()+'만'; }
 function price(r){ const p = r['보증금'] ?? r['가격']; const m = Number(r['월세']); return (won(p)||'-') + (m ? ' / ' + m + '만' : ''); }
-function tel(n){ return n ? `<a class="tel" href="tel:${esc(String(n).replace(/[^0-9+]/g,''))}">${esc(n)}</a>` : '-'; }
+function phone(n){ let d=String(n??'').replace(/[^0-9]/g,''); if(!d) return ''; if(d.startsWith('82')&&d.length>=11) d='0'+d.slice(2); else if(d[0]!=='0') d='0'+d;
+  if(d.length===11) return d.slice(0,3)+'-'+d.slice(3,7)+'-'+d.slice(7); if(d.length===10) return d.startsWith('02')? '02-'+d.slice(2,6)+'-'+d.slice(6) : d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6); if(d.length===9&&d.startsWith('02')) return '02-'+d.slice(2,5)+'-'+d.slice(5); return d; }
+function tel(n){ const p=phone(n); return p ? `<a class="tel" href="tel:${esc(p.replace(/-/g,''))}">${esc(p)}</a>` : '-'; }
 function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',1800); }
 function nowStr(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
 function dongName(d){ return String(d).replace(/동$/,'') + '동'; }
@@ -555,7 +557,7 @@ function searchResults(){
   if(/^\d{1,2}$/.test(q) && dongs().find(x=>x.dong===q))
     out += `<div class="card"><div class="row" onclick="goDong('${q}')"><span class="pill p-lease">동</span><div class="main"><div class="t">${q}동 단지현황 보기</div><div class="s">"${q}동"으로 입력하면 만료·매물 세대를 바로 보여 드립니다</div></div></div></div>`;
   // ② 이름·연락처·메모 등 일반 검색 (띄어쓰기·하이픈 무시)
-  const norm = v => String(v??'').replace(/[\s\-.]/g,'');
+  const norm = v => { const t=String(v??'').replace(/[\s\-.]/g,''); return /^[1-9]\d{8,9}$/.test(t) ? '0'+t : t; };
   const hit = o => Object.entries(o).some(([k,v])=>k!=='ID' && norm(v).includes(q));
   const textOnly = !/^\d+$/.test(q);
   const units = DB['세대정보'].filter(u=> textOnly ? hit(u) : (norm(u['호'])===q || norm(u['소유자연락처']).includes(q)));

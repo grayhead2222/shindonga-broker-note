@@ -98,7 +98,8 @@ function setup() {
   });
   // ID 비어있는 행에 ID 채우기 (엑셀에서 가져온 자료용)
   Object.keys(ID_PREFIX).forEach(name => fillMissingIds_(ss.getSheetByName(name), ID_PREFIX[name]));
-  try { SpreadsheetApp.getUi().alert('시트 구성 점검이 끝났습니다.'); } catch (e) {}
+  const fixed = fixPhoneColumns_();
+  try { SpreadsheetApp.getUi().alert('시트 구성 점검이 끝났습니다.' + (fixed ? '\n앞자리 0이 빠진 전화번호 ' + fixed + '건을 고쳤습니다.' : '')); } catch (e) {}
 }
 
 function fillMissingIds_(sh, prefix) {
@@ -215,6 +216,7 @@ function findRow_(sh, head, sheetName, rec) {
 
 function toCell_(h, v) {
   if (v === undefined || v === null) return '';
+  if (String(h).indexOf('연락처') >= 0 && String(v).trim() !== '') return "'" + String(v).trim();   // 전화번호는 글자로 저장(앞의 0 유지)
   if (typeof v === 'string') {
     if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
       const p = v.split('-').map(Number);
@@ -300,8 +302,37 @@ function phonebookResponse_(key) {
 
 function normPhone_(v) {
   let d = String(v || '').replace(/[^0-9]/g, '');
+  if (!d) return '';
   if (d.indexOf('82') === 0 && d.length >= 11) d = '0' + d.slice(2);
+  else if (d.charAt(0) !== '0') d = '0' + d;   // 시트가 숫자로 바꾸며 앞의 0을 지운 번호 복원 (1022991574 → 01022991574)
   return d;
+}
+
+/** 연락처 칸의 숫자로 바뀐 번호를 0이 붙은 글자로 되돌림 (setup에서 자동 실행) */
+function fixPhoneColumns_() {
+  const ss = SpreadsheetApp.getActive();
+  let fixed = 0;
+  Object.keys(HEADERS).forEach(name => {
+    const sh = ss.getSheetByName(name);
+    if (!sh || sh.getLastRow() < 2) return;
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    head.forEach((h, i) => {
+      if (h.indexOf('연락처') < 0) return;
+      const rng = sh.getRange(2, i + 1, sh.getLastRow() - 1, 1);
+      const vals = rng.getValues();
+      let changed = false;
+      vals.forEach(r => {
+        const v = r[0];
+        if (v === '' || v === null) return;
+        const s = String(v);
+        if (typeof v === 'number' || /^[1-9]/.test(s.replace(/[^0-9]/g, ''))) {
+          r[0] = "'" + normPhone_(s); changed = true; fixed++;
+        }
+      });
+      if (changed) { rng.setNumberFormat('@'); rng.setValues(vals.map(r => [String(r[0]).replace(/^'/, '')])); }
+    });
+  });
+  return fixed;
 }
 
 function money_(v) {
