@@ -354,7 +354,7 @@ function viewMap(){
   head += '<tr><th class="fl"></th>' + groups.map((g,i)=>(i?gapTd('th'):'') + g.lines.map(l=>`<th class="ln">${l}호<b>${g.py?g.py+'평':''}</b></th>`).join('')).join('') + '</tr>';
   let body = '';
   let cnt = {lease:0,warn:0,due:0,sale:0,own:0,total:0};
-  for(let f=D.max; f>=D.min; f--){
+  for(let f=D.min; f<=D.max; f++){   // 1층부터 위에서 아래로
     body += `<tr><td class="fl">${f}F</td>`;
     D.lines.forEach((l,idx)=>{
       if(idx && LP[l]!==LP[D.lines[idx-1]]) body += gapTd('td');
@@ -536,7 +536,7 @@ function searchResults(){
     const D = dongs().find(x=>x.dong===d);
     if(D){
       const all = [];
-      for(let f=D.max; f>=D.min; f--) D.lines.forEach(l=>{ const h=String(f*100+l); if(!D.ex.includes(h)) all.push(h); });
+      for(let f=D.min; f<=D.max; f++) D.lines.forEach(l=>{ const h=String(f*100+l); if(!D.ex.includes(h)) all.push(h); });
       const units = hoPart ? all.filter(h=>h.startsWith(hoPart)) : [];
       out += `<div class="card"><div class="row" onclick="goDong('${d}')"><span class="pill p-lease">동</span><div class="main"><div class="t">${d}동 단지현황 보기</div><div class="s">${all.length}세대 · 13층 격자 화면으로 이동</div></div></div></div>`;
       if(hoPart) out += sec(`${d}동 ${hoPart}… 세대`, units.map(h=>unitRow(d,h)));
