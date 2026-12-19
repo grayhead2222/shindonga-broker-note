@@ -71,6 +71,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('중개노트')
     .addItem('시트 구성 점검/생성', 'setup')
     .addItem('연락처 → 세대정보 빈칸 채우기', 'applyContactsToUnits')
+    .addItem('단지 구성(라인·평형) 실제 값으로 적용', 'applyRealLayout')
     .addItem('비밀키 새로 만들기', 'createPopupKey')
     .addItem('Gemini API 키 설정 (통화 녹음 요약)', 'setGeminiKey')
     .addToUi();
@@ -608,4 +609,87 @@ function rpc_(key, fn, args) {
   const allowed = { getAll: getAll, saveRecord: saveRecord, deleteRecord: deleteRecord };
   if (!allowed[fn]) throw new Error('허용되지 않은 요청: ' + fn);
   return allowed[fn].apply(null, [key].concat(args));
+}
+
+// ───────────────────────── 서빙고 신동아 실제 단지 구성 ─────────────────────────
+// 4호 라인 없음. 7호라인 동 = 1·2·3·5·6·7호(78세대), 9호라인 동 = 1·2·3·5·6·7·8·9호(104세대), 전 동 13층
+const L6 = [1, 2, 3, 5, 6, 7], L8 = [1, 2, 3, 5, 6, 7, 8, 9];
+const REAL_LAYOUT = {
+  1: { lines: L8, py: 31 },  2: { lines: L6, py: 55 },  3: { lines: L6, py: 55 },
+  5: { lines: L6, py: 46 },  6: { lines: L8, py: 46 },  7: { lines: L6, py: 69 },
+  8: { lines: L8, py: 55 },  9: { lines: L6, py: { 1: 31, 2: 31, 3: 46, 5: 46, 6: 31, 7: 31 } },
+  10: { lines: L8, py: 31 }, 11: { lines: L6, py: 69 }, 12: { lines: L6, py: 69 },
+  13: { lines: L8, py: 46 }, 14: { lines: L8, py: 55 }, 15: { lines: L6, py: 46 }, 16: { lines: L6, py: 46 }
+};
+
+/**
+ * 메뉴: 동구성·세대정보를 실제 라인·평형으로 바로잡음.
+ * 세대정보에 이미 입력된 소유자·연락처·거주형태·메모는 그대로 유지하고 평형만 고칩니다.
+ * 단지에 없는 호수(예: x04호)에 입력 내용이 있으면 맨 아래에 '확인 필요'로 남겨 둡니다.
+ */
+function applyRealLayout() {
+  const ss = SpreadsheetApp.getActive();
+  const pyOf = (d, l) => { const p = REAL_LAYOUT[d].py; return typeof p === 'number' ? p : p[l]; };
+
+  // 1) 동구성
+  const dsh = getOrCreate_('동구성');
+  const dhead = HEADERS['동구성'];
+  const drows = Object.keys(REAL_LAYOUT).map(Number).sort((a, b) => a - b).map(d => {
+    const L = REAL_LAYOUT[d].lines;
+    const groups = [];
+    L.forEach(l => {
+      const py = pyOf(d, l), g = groups[groups.length - 1];
+      if (g && g.py === py) g.to = l; else groups.push({ from: l, to: l, py: py });
+    });
+    const linePy = groups.map(g => (g.from === g.to ? g.from : g.from + '-' + g.to) + ':' + g.py).join(',');
+    const rec = { 동: d, 최저층: 1, 최고층: 13, 라인: L.join(','), 제외호수: '', 비고: (13 * L.length) + '세대 (4호 라인 없음)', 라인평형: linePy };
+    return dhead.map(h => rec[h] === undefined ? '' : rec[h]);
+  });
+  dsh.clearContents();
+  dsh.getRange(1, 1, 1, dhead.length).setValues([dhead]).setFontWeight('bold');
+  dsh.getRange(2, 1, drows.length, dhead.length).setValues(drows);
+
+  // 2) 세대정보 (기존 입력 보존)
+  const ush = getOrCreate_('세대정보');
+  const uhead = ush.getRange(1, 1, 1, ush.getLastColumn()).getValues()[0].map(String);
+  const col = n => uhead.indexOf(n);
+  const old = ush.getLastRow() >= 2 ? ush.getRange(2, 1, ush.getLastRow() - 1, uhead.length).getValues() : [];
+  const D = v => String(v).replace(/동$/, '');
+  const autoMemo = /평형 확인 필요[^·]*/;
+  const byKey = {};
+  old.forEach(r => { byKey[D(r[col('동')]) + '-' + String(r[col('호')])] = r; });
+
+  const out = [];
+  let kept = 0;
+  Object.keys(REAL_LAYOUT).map(Number).sort((a, b) => a - b).forEach(d => {
+    for (let f = 13; f >= 1; f--) {
+      REAL_LAYOUT[d].lines.forEach(l => {
+        const ho = f * 100 + l, k = d + '-' + ho;
+        const r = byKey[k] ? byKey[k].slice() : uhead.map(() => '');
+        if (byKey[k]) { kept++; delete byKey[k]; }
+        r[col('동')] = d; r[col('호')] = ho; r[col('평형')] = pyOf(d, l);
+        if (col('메모') >= 0) r[col('메모')] = String(r[col('메모')] || '').replace(autoMemo, '').trim();
+        out.push(r);
+      });
+    }
+  });
+  out.sort((a, b) => (a[col('동')] - b[col('동')]) || (a[col('호')] - b[col('호')]));
+  // 단지에 없는 호수 중 입력 내용이 있는 것은 남김
+  const leftovers = Object.keys(byKey).map(k => byKey[k]).filter(r =>
+    ['소유자', '소유자연락처', '거주형태'].some(n => col(n) >= 0 && String(r[col(n)]).trim() !== '') ||
+    (col('메모') >= 0 && String(r[col('메모')]).replace(autoMemo, '').trim() !== ''));
+  leftovers.forEach(r => {
+    if (col('메모') >= 0) r[col('메모')] = ('※ 단지 구성에 없는 호수 — 확인 필요 ' + String(r[col('메모')] || '').replace(autoMemo, '')).trim();
+    out.push(r);
+  });
+  ush.getRange(2, 1, Math.max(ush.getLastRow() - 1, 1), uhead.length).clearContent();
+  ush.getRange(2, 1, out.length, uhead.length).setValues(out);
+  if (col('소유자연락처') >= 0) ush.getRange(2, col('소유자연락처') + 1, out.length, 1).setNumberFormat('@');
+  fixPhoneColumns_();
+
+  const total = out.length - leftovers.length;
+  const msg = '단지 구성을 적용했습니다.\n동구성 15개 동 · 세대정보 ' + total + '세대 (기존 입력 유지 ' + kept + '세대)' +
+    (leftovers.length ? '\n단지에 없는 호수에 입력된 내용 ' + leftovers.length + '건은 맨 아래에 "확인 필요"로 남겼습니다.' : '');
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
+  return msg;
 }

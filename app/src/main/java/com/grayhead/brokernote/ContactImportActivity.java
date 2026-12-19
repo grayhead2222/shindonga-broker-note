@@ -122,8 +122,9 @@ public class ContactImportActivity extends Activity {
         it.rel = String.join(" ", rels);
         it.name = String.join(" ", names);
         int d = Integer.parseInt(it.dong), h = Integer.parseInt(it.ho), fl = h / 100, ln = h % 100;
-        int maxLine = DONG8.contains(d) ? 8 : 6;
-        it.valid = DONGS.contains(d) && fl >= 1 && fl <= 13 && ln >= 1 && ln <= maxLine;
+        // 4호 라인 없음: 7호라인 동 1·2·3·5·6·7호, 9호라인 동 1·2·3·5·6·7·8·9호
+        boolean lineOk = ln >= 1 && ln != 4 && ln <= (DONG8.contains(d) ? 9 : 7);
+        it.valid = DONGS.contains(d) && fl >= 1 && fl <= 13 && lineOk;
         if (!it.valid) it.note = "동호수 확인 필요";
         return it;
     }
