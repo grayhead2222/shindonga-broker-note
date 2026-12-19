@@ -53,6 +53,13 @@ public class MainActivity extends Activity {
 
     /** 화면(JS)에서 부르는 통로: 시트 함수 호출을 대신 전달 */
     private class Bridge {
+        /** 마지막으로 받은 시트 자료(암호화 저장) — 앱을 열면 이것부터 바로 보여줌 */
+        @JavascriptInterface
+        public String cachedAll() {
+            String c = Store.readFile(MainActivity.this, "db_cache.bin");
+            return c == null ? "" : c;
+        }
+
         @JavascriptInterface
         public void call(String id, String fn, String argsJson) {
             new Thread(() -> {
@@ -67,6 +74,9 @@ public class MainActivity extends Activity {
                     payload = r == null || r == JSONObject.NULL ? "null"
                             : (r instanceof String ? JSONObject.quote((String) r) : r.toString());
                     ok = true;
+                    if ("getAll".equals(fn)) {
+                        try { Store.writeFile(MainActivity.this, "db_cache.bin", payload); } catch (Exception ignore) { }
+                    }
                 } catch (Exception e) {
                     payload = JSONObject.quote(e.getMessage() == null ? e.toString() : e.getMessage());
                     ok = false;
@@ -216,7 +226,11 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         String now = Store.get(this, Store.POPUP_URL) + "|" + Store.get(this, Store.POPUP_KEY);
-        if (configured() && !now.equals(loadedFor)) loadUi(null, true);   // 설정에서 주소·키를 바꾸고 돌아온 경우
+        if (configured() && !now.equals(loadedFor)) {   // 설정에서 주소·키를 바꾸고 돌아온 경우
+            if (!loadedFor.isEmpty()) deleteFile("db_cache.bin");
+            loadUi(null, true);
+        }
+        else if (web != null) web.evaluateJavascript("window.appResume&&appResume()", null);   // 통화 후 돌아오면 새 상담기록 반영
         Sync.syncIfStale(this, 30L * 1000);
         LogQueue.flushAsync(this);
         SmsScanner.scanSentAsync(this);
@@ -232,7 +246,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (web != null) {
-            web.evaluateJavascript("(function(){var b=document.getElementById('bg');if(b&&b.classList.contains('on')){closeSheet();return 1}return 0})()",
+            web.evaluateJavascript("(function(){if(window.appBack)return appBack()?1:0;var b=document.getElementById('bg');if(b&&b.classList.contains('on')){closeSheet();return 1}return 0})()",
                     v -> { if (!"1".equals(v)) MainActivity.super.onBackPressed(); });
         } else super.onBackPressed();
     }
