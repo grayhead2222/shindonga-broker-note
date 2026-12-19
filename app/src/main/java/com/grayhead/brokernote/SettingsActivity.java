@@ -185,6 +185,11 @@ public class SettingsActivity extends Activity {
         smsStatus = permRow(logs, "5. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->
                 requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, REQ_SMS));
 
+        // 폰 연락처 가져오기
+        LinearLayout imp = card(root, "폰 연락처에서 가져오기");
+        imp.addView(tv("이름에 '10동 1203호 임차인 아들'처럼 동호수가 적힌 연락처를 골라 시트 '연락처' 탭에 복사합니다. 폰 연락처는 읽기만 하고 바꾸지 않습니다.", 13, SUB, false));
+        button(imp, "연락처 목록 보기", false, v -> startActivity(new Intent(this, ContactImportActivity.class)));
+
         // ③ 연결 설정
         LinearLayout conf = card(root, "연결 설정");
         conf.addView(tv("구글 시트 Apps Script 웹앱 주소(액세스: 모든 사용자)와 비밀키를 넣어 주세요. 비밀키는 시트 메뉴 '중개노트 > 비밀키 새로 만들기'로 만듭니다.", 13, SUB, false));

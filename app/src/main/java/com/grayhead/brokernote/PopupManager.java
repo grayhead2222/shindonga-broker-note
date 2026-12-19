@@ -102,7 +102,8 @@ public final class PopupManager {
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(0, dp(c, i == 0 ? 10 : 8), 0, 0);
             String where = unit.isEmpty() ? "" : unit.replace("-", "동 ") + "호";
-            String title = e.optString("name") + "  ·  " + e.optString("role")
+            String nm = e.optString("name");
+            String title = (nm.isEmpty() ? e.optString("role") : nm + "  ·  " + e.optString("role"))
                     + (where.isEmpty() ? "" : "  ·  " + where)
                     + (e.optString("py").isEmpty() ? "" : " (" + e.optString("py") + ")");
             box.addView(text(c, title, i == 0 ? 18 : 15, ink, true));

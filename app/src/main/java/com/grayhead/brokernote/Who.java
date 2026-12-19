@@ -32,7 +32,7 @@ final class Who {
     String where() { return dong.isEmpty() ? "" : dong + "동 " + ho + "호"; }
 
     String title() {
-        String s = name + (role.isEmpty() ? "" : " · " + role);
+        String s = name.isEmpty() ? (role.isEmpty() ? "등록된 연락처" : role) : name + (role.isEmpty() ? "" : " · " + role);
         if (!where().isEmpty()) s += " · " + where();
         return s;
     }

@@ -24,10 +24,11 @@ const HEADERS = {
                '입주가능일', '상태', '광고', '메모'],
   '고객':     ['ID', '등록일', '이름', '연락처', '구분', '희망평형', '예산', '월세한도',
                '입주희망일', '상태', '메모'],
-  '상담기록': ['ID', '일시', '동', '호', '대상', '내용']
+  '상담기록': ['ID', '일시', '동', '호', '대상', '내용'],
+  '연락처':   ['ID', '동', '호', '이름', '역할', '관계', '연락처', '메모', '출처', '등록일']
 };
 
-const ID_PREFIX = { '계약': 'C', '매물': 'L', '고객': 'K', '상담기록': 'G' };
+const ID_PREFIX = { '계약': 'C', '매물': 'L', '고객': 'K', '상담기록': 'G', '연락처': 'P' };
 
 // ───────────────────────── 웹앱 진입점 ─────────────────────────
 /**
@@ -377,6 +378,26 @@ function buildPhonebook_() {
     });
   });
 
+  // 세대 관련 연락처(폰 연락처에서 가져온 가족 등): 그 세대의 현재 계약 요약을 함께 표시
+  const contracts = readSheet_('계약');
+  const unitLine = (d, h) => {
+    const list = contracts.filter(c => D(c['동']) === D(d) && String(c['호']) === String(h))
+      .sort((a, b) => String(b['잔금일'] || b['계약일']).localeCompare(String(a['잔금일'] || a['계약일'])));
+    const c = list[0];
+    if (!c) return '';
+    let line = c['거래유형'] + ' ' + money_(c['보증금']) + (Number(c['월세']) ? ' / 월 ' + c['월세'] + '만' : '');
+    if (c['거래유형'] !== '매매' && c['만료일']) line += ' · 만료 ' + c['만료일'];
+    return line + (c['임차인'] ? ' · 임차인 ' + c['임차인'] : '');
+  };
+  readSheet_('연락처').forEach(p => {
+    const d = D(p['동']), h = String(p['호']);
+    add(p['연락처'], {
+      name: p['이름'] || '', role: [p['역할'], p['관계']].filter(v => v).join(' ') || '관련 연락처',
+      unit: d ? d + '-' + h : '', py: d ? pyOf(d, h) : '',
+      line: [unitLine(d, h), p['메모']].filter(v => v).join(' · '), date: '', logs: d ? logsFor(d, h, '') : []
+    });
+  });
+
   Object.keys(people).forEach(k => {
     people[k].sort((a, b) => String(b.date).localeCompare(String(a.date)));
     // 같은 세대의 '소유자' 항목은 임대인·매도인 항목이 있으면 생략
@@ -391,6 +412,7 @@ function buildPhonebook_() {
  * 안드로이드 앱이 보내는 요청 (본문 JSON, 모두 비밀키 필요)
  *   { key, action:'log', row:{일시, 동, 호, 대상, 내용} }      → 상담기록에 한 줄 추가
  *   { key, action:'summarize', audio:base64, mime, context }  → 통화 녹음을 Gemini로 요약해 돌려줌
+ *   { key, action:'importContacts', rows:[{동,호,이름,역할,관계,연락처,메모}] } → 연락처 탭에 추가(같은 번호·세대는 건너뜀)
  */
 function doPost(e) {
   let out;
@@ -398,6 +420,7 @@ function doPost(e) {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (!keyOk_(req.key)) out = { ok: false, error: 'key' };
     else if (req.action === 'log') out = { ok: true, saved: saveRecord(req.key, '상담기록', req.row || {}) };
+    else if (req.action === 'importContacts') out = Object.assign({ ok: true }, importContacts_(req.rows || []));
     else if (req.action === 'summarize') out = { ok: true, summary: summarizeAudio_(req.audio, req.mime, req.context) };
     else out = { ok: false, error: 'action' };
   } catch (err) {
@@ -452,4 +475,32 @@ function summarizeAudio_(b64, mime, context) {
   const parts = (((json.candidates || [])[0] || {}).content || {}).parts || [];
   const text = parts.map(p => p.text || '').join('').trim();
   return text || '내용 확인 불가';
+}
+
+/** 폰 연락처에서 가져온 세대 관련 연락처를 '연락처' 탭에 추가 (같은 번호+동+호는 건너뜀) */
+function importContacts_(rows) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = getOrCreate_('연락처');
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    const D = v => String(v).replace(/동$/, '');
+    const seen = {};
+    readSheet_('연락처').forEach(r => { seen[normPhone_(r['연락처']) + '|' + D(r['동']) + '|' + String(r['호'])] = 1; });
+    const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+    const out = [];
+    let skipped = 0;
+    rows.forEach((r, i) => {
+      const phone = normPhone_(r['연락처']);
+      const k = phone + '|' + D(r['동']) + '|' + String(r['호']);
+      if (phone.length < 9 || seen[k]) { skipped++; return; }
+      seen[k] = 1;
+      const rec = Object.assign({}, r, { ID: newId_('P') + i, 연락처: phone, 출처: r['출처'] || '폰 연락처', 등록일: today });
+      out.push(head.map(h => toCell_(h, rec[h])));
+    });
+    if (out.length) sh.getRange(sh.getLastRow() + 1, 1, out.length, head.length).setValues(out);
+    return { added: out.length, skipped: skipped };
+  } finally {
+    lock.releaseLock();
+  }
 }

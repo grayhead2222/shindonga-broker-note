@@ -132,7 +132,8 @@ const OPTIONS = {
   고객구분: ['매수','전세','월세'],
   고객상태: ['활성','보류','계약완료'],
   거주형태: ['','자가','임대','공실'],
-  광고: ['','미등록','등록']
+  광고: ['','미등록','등록'],
+  연락처역할: ['','임차인','임대인','소유자','매수인','매도인','기타']
 };
 const FORMS = {
   계약: [
@@ -157,6 +158,10 @@ const FORMS = {
   세대정보: [
     ['동','dong'],['호','text'],['평형','text'],['소유자','text'],['소유자연락처','tel'],
     ['거주형태','sel:거주형태'],['메모','area']
+  ],
+  연락처: [
+    ['동','dong'],['호','text'],['이름','text','이름 (모르면 비워도 됨)'],['역할','sel:연락처역할'],['관계','text','관계 (예: 아들, 부인)'],
+    ['연락처','tel'],['메모','area']
   ],
   상담기록: [
     ['일시','datetime'],['동','dong'],['호','text'],['대상','text','상대방 (예: 임차인 홍길동)'],['내용','area']
@@ -370,6 +375,7 @@ function openUnit(d,h){
   const hist = DB['계약'].filter(c=>key(c['동'],c['호'])===key(d,h)).sort((a,b)=>String(b['잔금일']||b['계약일']).localeCompare(String(a['잔금일']||a['계약일'])));
   const lst = unitListings(d,h).sort((a,b)=>String(b['접수일']).localeCompare(a['접수일']));
   const logs = DB['상담기록'].filter(g=>key(g['동'],g['호'])===key(d,h)).sort((a,b)=>String(b['일시']).localeCompare(a['일시']));
+  const rel = (DB['연락처']||[]).filter(p=>key(p['동'],p['호'])===key(d,h));
   const info = s.info || {};
   const c = s.c;
   let cur = '<div class="empty">현재 진행 중인 계약이 없습니다.</div>';
@@ -397,6 +403,8 @@ function openUnit(d,h){
     ${lst.length?lst.map(l=>`<div class="hist" onclick="editRec('매물','${esc(l.ID)}')"><b>${esc(l['거래유형'])} ${price(l)}</b> · <span class="pill ${ACTIVE_LISTING.includes(l['상태'])?'p-sale':'p-gray'}">${esc(l['상태'])}</span><br>${esc(l['접수일'])} 접수 · ${esc(l['의뢰인']||'')} ${esc(l['메모']||'')}</div>`).join(''):'<div class="empty">없음</div>'}</div>
   <div class="sec"><h4>계약 이력 (${hist.length})</h4>
     ${hist.length?hist.map(x=>`<div class="hist" onclick="editRec('계약','${esc(x.ID)}')"><b>${esc(x['거래유형'])} ${price(x)}</b><br>${esc(x['임대인']||'-')} → ${esc(x['임차인']||'-')} · ${esc(x['잔금일']||x['계약일']||'')}${x['만료일']&&x['거래유형']!=='매매'?' ~ '+esc(x['만료일']):''}</div>`).join(''):'<div class="empty">없음</div>'}</div>
+  <div class="sec"><h4>관련 연락처 (${rel.length})<span class="sp"></span><button class="btn sm" onclick="openForm('연락처',{동:'${d}',호:'${h}'})">+ 추가</button></h4>
+    ${rel.length?rel.map(p=>`<div class="hist" onclick="editRec('연락처','${esc(p.ID)}')"><b>${esc([p['이름'],p['역할'],p['관계']].filter(Boolean).join(' ')||'관련 연락처')}</b> ${tel(p['연락처'])}${p['메모']?'<br>'+esc(p['메모']):''}</div>`).join(''):'<div class="empty">없음</div>'}</div>
   <div class="sec"><h4>상담기록 (${logs.length})</h4>
     ${logs.length?logs.map(g=>`<div class="hist" onclick="editRec('상담기록','${esc(g.ID)}')"><b>${esc(g['일시'])}</b> ${esc(g['대상']||'')}<br>${esc(g['내용'])}</div>`).join(''):'<div class="empty">없음</div>'}</div>
   <div class="btns">
@@ -538,6 +546,7 @@ function searchResults(){
   const units = DB['세대정보'].filter(u=> textOnly ? hit(u) : (norm(u['호'])===q || norm(u['소유자연락처']).includes(q)));
   out += sec('계약', DB['계약'].filter(hit).map(c=>`<div class="row" onclick="openUnit('${esc(c['동'])}','${esc(c['호'])}')"><span class="pill p-gray">${esc(c['거래유형'])}</span><div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호</div><div class="s">${esc(c['임대인']||'')} → ${esc(c['임차인']||'')} · ${esc(c['만료일']||c['잔금일']||'')}</div></div></div>`));
   out += sec('세대', units.map(u=>unitRow(String(u['동']).replace(/동$/,''), String(u['호']))));
+  out += sec('관련 연락처', (DB['연락처']||[]).filter(hit).map(p=>`<div class="row" onclick="openUnit('${esc(p['동'])}','${esc(p['호'])}')"><span class="pill p-gray">연락처</span><div class="main"><div class="t">${p['동']?dongName(p['동'])+' '+esc(p['호'])+'호 · ':''}${esc([p['이름'],p['역할'],p['관계']].filter(Boolean).join(' '))}</div><div class="s">${esc(p['연락처']||'')}</div></div></div>`));
   out += sec('매물', DB['매물'].filter(hit).map(l=>`<div class="row" onclick="openListing('${esc(l.ID)}')"><span class="pill p-sale">${esc(l['상태'])}</span><div class="main"><div class="t">${dongName(l['동'])} ${esc(l['호'])}호 · ${esc(l['거래유형'])} ${price(l)}</div><div class="s">${esc(l['의뢰인']||'')}</div></div></div>`));
   out += sec('고객', DB['고객'].filter(hit).map(k=>`<div class="row" onclick="openClient('${esc(k.ID)}')"><span class="pill p-lease">${esc(k['구분'])}</span><div class="main"><div class="t">${esc(k['이름'])}</div><div class="s">${esc(k['연락처']||'')}</div></div></div>`));
   out += sec('상담기록', DB['상담기록'].filter(hit).map(g=>`<div class="row" onclick="openUnit('${esc(g['동'])}','${esc(g['호'])}')"><span class="pill p-gray">상담</span><div class="main"><div class="t">${g['동']?dongName(g['동'])+' '+esc(g['호'])+'호 · ':''}${esc(g['대상']||'')}</div><div class="s">${esc(g['일시'])} · ${esc(g['내용'])}</div></div></div>`));
@@ -627,7 +636,7 @@ const Demo = (()=>{
   let seed=7; const rnd=()=>{ seed=(seed*9301+49297)%233280; return seed/233280; };
   const nm=()=>fam[Math.floor(rnd()*fam.length)]+giv[Math.floor(rnd()*giv.length)];
   const ph=()=>`010-${1000+Math.floor(rnd()*8999)}-${1000+Math.floor(rnd()*8999)}`;
-  const db = {'동구성':[],'세대정보':[],'계약':[],'매물':[],'고객':[],'상담기록':[],today};
+  const db = {'동구성':[],'세대정보':[],'계약':[],'매물':[],'고객':[],'상담기록':[],'연락처':[],today};
   const DONG8=[1,6,8,10,13,14], DONGS=[1,2,3,5,6,7,8,9,10,11,12,13,14,15,16];
   DONGS.forEach(d=>db['동구성'].push({동:d,최저층:1,최고층:13,라인:DONG8.includes(d)?'1,2,3,4,5,6,7,8':'1,2,3,4,5,6',제외호수:'',비고:(DONG8.includes(d)?104:78)+'세대',라인평형:d===1?'1-6:31,7-8:45':''}));
   const PYD={1:31,9:31,10:31,5:45,6:45,13:45,15:45,16:45,2:54,3:54,8:54,14:54,7:68,11:68,12:68}; const pyOf={}; DONGS.forEach(d=>{pyOf[d]=l=>(d===1&&l>=7)?45:PYD[d];});
