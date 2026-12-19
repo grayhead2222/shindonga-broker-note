@@ -149,12 +149,13 @@ public class ContactImportActivity extends Activity {
                 while (c != null && c.moveToNext()) {
                     Item it = parse(c.getString(0), c.getString(1));
                     if (it == null || it.phone.length() < 9) continue;
-                    String k = it.phone + "|" + it.dong + "|" + it.ho;
-                    if (!dup.add(k)) continue;
+                    if (!dup.add(it.phone)) continue;   // 같은 번호는 한 번만
                     JSONArray e = Phonebook.lookup(this, it.phone);
-                    if (e != null) for (int i = 0; i < e.length(); i++) {
-                        JSONObject o = e.optJSONObject(i);
-                        if (o != null && (it.dong + "-" + it.ho).equals(o.optString("unit"))) { it.exists = true; it.note = "이미 등록됨"; }
+                    if (e != null) {
+                        it.exists = true;
+                        JSONObject o = e.optJSONObject(0);
+                        String where = o == null ? "" : o.optString("unit").replace("-", "동 ");
+                        it.note = "이미 등록된 번호" + (where.isEmpty() ? "" : " (" + where + "호)");
                     }
                     found.add(it);
                 }

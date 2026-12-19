@@ -72,6 +72,7 @@ function onOpen() {
     .addItem('시트 구성 점검/생성', 'setup')
     .addItem('연락처 → 세대정보 빈칸 채우기', 'applyContactsToUnits')
     .addItem('단지 구성(라인·평형) 실제 값으로 적용', 'applyRealLayout')
+    .addItem('중복 전화번호 정리 (연락처·고객)', 'dedupePhones')
     .addItem('비밀키 새로 만들기', 'createPopupKey')
     .addItem('Gemini API 키 설정 (통화 녹음 요약)', 'setGeminiKey')
     .addToUi();
@@ -164,6 +165,7 @@ function saveRecord(key, sheetName, rec) {
     if (hasId && !rec.ID) rec.ID = newId_(ID_PREFIX[sheetName] || 'X');
 
     const row = findRow_(sh, head, sheetName, rec);
+    assertNoDupPhone_(sh, head, sheetName, rec, row);
     const rowValues = head.map(h => toCell_(h, rec[h]));
     if (row > 0) {
       // 화면에서 넘어오지 않은 칸은 기존 값 유지
@@ -524,13 +526,13 @@ function importContacts_(rows) {
     const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
     const D = v => String(v).replace(/동$/, '');
     const seen = {};
-    readSheet_('연락처').forEach(r => { seen[normPhone_(r['연락처']) + '|' + D(r['동']) + '|' + String(r['호'])] = 1; });
+    readSheet_('연락처').forEach(r => { seen[normPhone_(r['연락처'])] = 1; });   // 같은 번호는 한 번만
     const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
     const out = [];
     let skipped = 0;
     rows.forEach((r, i) => {
       const phone = normPhone_(r['연락처']);
-      const k = phone + '|' + D(r['동']) + '|' + String(r['호']);
+      const k = phone;
       if (phone.length < 9 || seen[k]) { skipped++; return; }
       seen[k] = 1;
       const rec = Object.assign({}, r, { ID: newId_('P') + i, 연락처: phone, 출처: r['출처'] || '폰 연락처', 등록일: today });
@@ -690,6 +692,80 @@ function applyRealLayout() {
   const total = out.length - leftovers.length;
   const msg = '단지 구성을 적용했습니다.\n동구성 15개 동 · 세대정보 ' + total + '세대 (기존 입력 유지 ' + kept + '세대)' +
     (leftovers.length ? '\n단지에 없는 호수에 입력된 내용 ' + leftovers.length + '건은 맨 아래에 "확인 필요"로 남겼습니다.' : '');
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
+  return msg;
+}
+
+// ───────────────────────── 전화번호 중복 방지 ─────────────────────────
+const PHONE_UNIQUE = { '연락처': '연락처', '고객': '연락처' };   // 탭: 번호 칸
+
+/** 연락처·고객 탭에 같은 번호가 이미 있으면 저장하지 않음 */
+function assertNoDupPhone_(sh, head, sheetName, rec, selfRow) {
+  const field = PHONE_UNIQUE[sheetName];
+  if (!field || !(field in rec)) return;
+  const p = normPhone_(rec[field]);
+  if (p.length < 9) return;
+  const c = head.indexOf(field);
+  if (c < 0 || sh.getLastRow() < 2) return;
+  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues();
+  for (let i = 0; i < vals.length; i++) {
+    if (i + 2 === selfRow) continue;
+    if (normPhone_(vals[i][c]) === p) {
+      const o = {}; head.forEach((h, j) => o[h] = vals[i][j]);
+      const who = [o['동'] ? o['동'] + '동 ' + o['호'] + '호' : '', o['이름'], o['역할'], o['관계'], o['구분']].filter(v => v).join(' ');
+      throw new Error('이미 등록된 번호입니다' + (who ? ' (' + who + ')' : '') + '. 기존 항목을 수정해 주세요.');
+    }
+  }
+}
+
+/**
+ * 메뉴: 연락처·고객 탭의 같은 번호를 하나로 합침.
+ * 내용이 가장 많이 채워진 줄을 남기고, 그 줄의 빈 칸은 지워지는 줄의 값으로 채움.
+ */
+function dedupePhones() {
+  const report = [];
+  Object.keys(PHONE_UNIQUE).forEach(name => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(name);
+    if (!sh || sh.getLastRow() < 3) { report.push(name + ': 중복 없음'); return; }
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    const c = head.indexOf(PHONE_UNIQUE[name]);
+    if (c < 0) return;
+    const n = sh.getLastRow() - 1;
+    const vals = sh.getRange(2, 1, n, head.length).getValues();
+    const filled = r => r.filter(v => v !== '' && v !== null).length;
+    const groups = {}, order = [];
+    vals.forEach((r, i) => {
+      const p = normPhone_(r[c]);
+      const k = p.length >= 9 ? p : '__row' + i;   // 번호 없는 줄은 그대로 둠
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(r);
+    });
+    let removed = 0;
+    const out = order.map(k => {
+      const g = groups[k];
+      if (g.length === 1) return g[0];
+      removed += g.length - 1;
+      const best = g.slice().sort((a, b) => filled(b) - filled(a))[0].slice();
+      const cd = head.indexOf('동'), ch = head.indexOf('호'), cm = head.indexOf('메모');
+      const unit = r => cd < 0 ? '' : (String(r[cd]).trim() ? String(r[cd]).replace(/동$/, '') + '동 ' + r[ch] + '호' : '');
+      const others = [];
+      g.forEach(r => {
+        const same = !unit(best) || !unit(r) || unit(best) === unit(r);
+        if (same) r.forEach((v, j) => { if ((best[j] === '' || best[j] === null) && v !== '' && v !== null) best[j] = v; });
+        else if (others.indexOf(unit(r)) < 0) others.push(unit(r));   // 다른 세대에 있던 같은 번호는 메모로 남김
+      });
+      if (others.length && cm >= 0) best[cm] = (String(best[cm] || '') + ' [같은 번호 다른 세대: ' + others.join(', ') + ']').trim();
+      return best;
+    });
+    out.forEach(r => { if (String(r[c]).trim() !== '') r[c] = normPhone_(r[c]); });
+    sh.getRange(2, 1, n, head.length).clearContent();
+    if (out.length) {
+      sh.getRange(2, c + 1, out.length, 1).setNumberFormat('@');
+      sh.getRange(2, 1, out.length, head.length).setValues(out);
+    }
+    report.push(name + ': ' + removed + '줄 정리 (남은 ' + out.length + '줄)');
+  });
+  const msg = '중복 전화번호 정리 결과\n' + report.join('\n');
   try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
   return msg;
 }
