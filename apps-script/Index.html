@@ -31,7 +31,8 @@ nav button.on{color:var(--brand);font-weight:700}
 .card h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:6px}
 .card h2 .cnt{background:var(--brand2);color:var(--brand);border-radius:10px;padding:1px 8px;font-size:12px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
-.stat{background:#fff;border-radius:12px;padding:10px 8px;text-align:center}
+.stat{background:#fff;border-radius:12px;padding:10px 8px;text-align:center;cursor:pointer;border:1px solid transparent;transition:transform .08s}
+.stat:active{transform:scale(.96);border-color:var(--brand);background:#eef2fa}
 .stat b{display:block;font-size:20px}
 .stat span{font-size:11px;color:var(--sub)}
 .row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}
@@ -204,7 +205,7 @@ function applyPending(){ PENDING.forEach(p=>{ if(p.op==='del') DB[p.sheet]=(DB[p
 function refreshOpenSheet(){
   const bg=document.getElementById('bg'); if(!bg.classList.contains('on') || !SHEET_CTX || SHEET_CTX.t==='form') return;
   const sh=document.getElementById('sheet'), y=sh.scrollTop, c=SHEET_CTX;
-  if(c.t==='unit') openUnit(c.d,c.h); else if(c.t==='listing') openListing(c.id); else if(c.t==='client') openClient(c.id);
+  if(c.t==='unit') openUnit(c.d,c.h); else if(c.t==='listing') openListing(c.id); else if(c.t==='client') openClient(c.id); else if(c.t==='leases') openLeases(c.mode);
   sh.scrollTop=y;
 }
 async function reload(quiet){
@@ -343,7 +344,7 @@ function viewHome(){
   const month = TODAY.slice(0,7);
   const pays = DB['계약'].filter(c => String(c['잔금일']).slice(0,7)===month).sort((a,b)=>String(a['잔금일']).localeCompare(b['잔금일']));
   const act = DB['매물'].filter(l=>ACTIVE_LISTING.includes(l['상태']));
-  const cli = DB['고객'].filter(k=>k['상태']!=='계약완료' && k['상태']!=='보류');
+  const cli = DB['고객'].filter(k=>k['상태']==='활성');
   const logs = [...DB['상담기록']].sort((a,b)=>String(b['일시']).localeCompare(a['일시'])).slice(0,5);
   const leaseCnt = DB['계약'].filter(c=>c['거래유형']!=='매매' && (days(c['만료일'])??-99)>=0).length;
 
@@ -358,10 +359,10 @@ function viewHome(){
   return `
   ${LIVE?'':'<div class="demo">미리보기 화면입니다. 이름·연락처·금액은 모두 가상 데이터이며, 실제 앱은 사장님 구글 시트의 자료로 표시됩니다.</div>'}
   <div class="stats">
-    <div class="stat"><b>${leaseCnt}</b><span>임대 관리</span></div>
-    <div class="stat"><b style="color:var(--dueInk)">${due.length}</b><span>만료 임박</span></div>
-    <div class="stat"><b style="color:var(--sale)">${act.length}</b><span>진행 매물</span></div>
-    <div class="stat"><b>${cli.length}</b><span>대기 고객</span></div>
+    <div class="stat" onclick="openLeases('all')"><b>${leaseCnt}</b><span>임대 관리 ›</span></div>
+    <div class="stat" onclick="openLeases('due')"><b style="color:var(--dueInk)">${due.length}</b><span>만료 임박 ›</span></div>
+    <div class="stat" onclick="VIEW='list';LIST_FILTER='진행중';LIST_TYPE='전체';window.scrollTo(0,0);render()"><b style="color:var(--sale)">${act.length}</b><span>진행 매물 ›</span></div>
+    <div class="stat" onclick="VIEW='client';CLIENT_FILTER='활성';window.scrollTo(0,0);render()"><b>${cli.length}</b><span>대기 고객 ›</span></div>
   </div>
   <div class="card"><h2>⏰ 만료 2개월 이내 <span class="cnt">${due.length}</span></h2>
     ${due.length?due.map(leaseRow).join(''):'<div class="empty">해당 계약이 없습니다.</div>'}</div>
@@ -478,6 +479,25 @@ function openUnit(d,h){
 function setRenew(id, st){
   const c = DB['계약'].find(x=>x.ID===id); if(!c) return;
   save('계약', {ID:id, 재계약상태:st, 확인일:TODAY}, '재계약: '+st).catch(()=>{});
+}
+
+/* 홈 상단 숫자를 누르면 나오는 임대 목록 (all: 임대 관리 전체, due: 만료 2개월 이내) */
+function openLeases(mode){
+  let rows = DB['계약'].filter(c=>c['거래유형']!=='매매' && c['만료일']).map(c=>({c, d:days(c['만료일'])}));
+  if(mode==='due') rows = rows.filter(x=>x.d!==null && x.d>=-30 && x.d<=RENEW_DEADLINE && !['갱신완료','종료'].includes(x.c['재계약상태']));
+  else rows = rows.filter(x=>x.d!==null && x.d>=0);
+  rows.sort((a,b)=>a.d-b.d);
+  const title = mode==='due' ? '⏰ 만료 2개월 이내' : '임대 관리 중인 계약';
+  const sub = mode==='due' ? '만료 30일 지난 것까지 · 갱신완료 제외' : '만료일이 남은 전세·월세 · 만료 빠른 순';
+  showSheet(`<div class="hd"><h3>${title} (${rows.length})</h3><button class="x" onclick="closeSheet()">✕</button></div>
+   <div class="empty" style="padding:0 0 8px">${sub}</div>
+   ${rows.length?rows.map(x=>{ const c=x.c, cls=leaseStatus(c), st=c['재계약상태']||'미확인';
+     return `<div class="row" onclick="openUnit('${esc(c['동'])}','${esc(c['호'])}')">
+      <span class="pill ${cls==='due'?'p-due':cls==='warn'?'p-warn':'p-lease'}">${x.d<0?'만료 '+(-x.d)+'일':'D-'+x.d}</span>
+      <div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호 · ${esc(c['거래유형'])} ${price(c)}</div>
+      <div class="s">임차인 ${esc(c['임차인']||'-')} ${phone(c['임차인연락처'])?'· '+esc(phone(c['임차인연락처'])):''} · 만료 ${esc(c['만료일'])}</div></div>
+      <span class="pill ${st==='미확인'?'p-due':'p-gray'}">${esc(st)}</span></div>`; }).join('') : '<div class="empty">해당 계약이 없습니다.</div>'}`);
+  SHEET_CTX = {t:'leases', mode};
 }
 
 /* ═════════════ 화면: 매물 ═════════════ */
