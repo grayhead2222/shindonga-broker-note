@@ -233,7 +233,10 @@ async function reload(quiet){
 window.appResume = () => { if(DB && Date.now()-LOADED_AT > 30000) reload(true); };
 /* 뒤로가기: 창 닫기 → 홈으로 → 앱 나가기 */
 window.appBack = () => {
-  if(document.getElementById('bg').classList.contains('on')){ closeSheet(); return true; }
+  if(document.getElementById('bg').classList.contains('on')){
+    if(SHEET_STACK.length){ const c=SHEET_STACK.pop(), keep=SHEET_STACK.slice(); SHEET_CTX=null; openCtx(c); SHEET_STACK=keep; SHEET_CTX=c; return true; }
+    closeSheet(); return true;
+  }
   if(VIEW!=='home'){ VIEW='home'; window.scrollTo(0,0); render(); return true; }
   return false;
 };
@@ -429,9 +432,20 @@ function viewMap(){
 }
 
 /* ═════════════ 세대 상세 ═════════════ */
-let SHEET_CTX = null;
+let SHEET_CTX = null, SHEET_STACK = [];
+const ctxEq = (a,b) => !!a && !!b && JSON.stringify(a)===JSON.stringify(b);
+/* 창 위에 다른 창을 열면 앞 창을 기억해 두고, 뒤로가기로 돌아감 (입력창은 기억하지 않음) */
+function setCtx(c){
+  const open = document.getElementById('bg').classList.contains('on');
+  if(ctxEq(c, SHEET_CTX)) return;
+  if(SHEET_STACK.length && ctxEq(c, SHEET_STACK[SHEET_STACK.length-1])) SHEET_STACK.pop();   // 앞 창으로 돌아가는 경우
+  else if(open && SHEET_CTX && SHEET_CTX.t!=='form') SHEET_STACK.push(SHEET_CTX);
+  if(SHEET_STACK.length>10) SHEET_STACK.shift();
+  SHEET_CTX = c;
+}
+function openCtx(c){ if(c.t==='unit') openUnit(c.d,c.h); else if(c.t==='listing') openListing(c.id); else if(c.t==='client') openClient(c.id); else if(c.t==='leases') openLeases(c.mode); }
 function openUnit(d,h){
-  SHEET_CTX = {t:'unit', d:String(d), h:String(h)};
+  setCtx({t:'unit', d:String(d), h:String(h)});
   d = String(d).replace(/동$/,''); h = String(h);
   const s = unitState(d,h);
   const hist = DB['계약'].filter(c=>key(c['동'],c['호'])===key(d,h)).sort((a,b)=>String(b['잔금일']||b['계약일']).localeCompare(String(a['잔금일']||a['계약일'])));
@@ -474,7 +488,7 @@ function openUnit(d,h){
     <button class="btn" onclick="openForm('매물',{동:'${d}',호:'${h}',접수일:TODAY,상태:'접수'})">+ 매물</button>
     <button class="btn" onclick="openForm('상담기록',{동:'${d}',호:'${h}',일시:nowStr()})">+ 상담</button>
   </div>`;
-  showSheet(html); SHEET_CTX = {t:'unit', d:String(d), h:String(h)};
+  showSheet(html);
 }
 function setRenew(id, st){
   const c = DB['계약'].find(x=>x.ID===id); if(!c) return;
@@ -497,7 +511,7 @@ function openLeases(mode){
       <div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호 · ${esc(c['거래유형'])} ${price(c)}</div>
       <div class="s">임차인 ${esc(c['임차인']||'-')} ${phone(c['임차인연락처'])?'· '+esc(phone(c['임차인연락처'])):''} · 만료 ${esc(c['만료일'])}</div></div>
       <span class="pill ${st==='미확인'?'p-due':'p-gray'}">${esc(st)}</span></div>`; }).join('') : '<div class="empty">해당 계약이 없습니다.</div>'}`);
-  SHEET_CTX = {t:'leases', mode};
+  setCtx({t:'leases', mode});
 }
 
 /* ═════════════ 화면: 매물 ═════════════ */
@@ -521,7 +535,7 @@ function viewList(){
 }
 function openListing(id){
   const l = DB['매물'].find(x=>x.ID===id); if(!l) return;
-  SHEET_CTX={t:'listing',id};
+  setCtx({t:'listing',id});
   const info = unitInfo(l['동'],l['호'])||{};
   const ms = matchClients(l);
   showSheet(`<div class="hd"><h3>${dongName(l['동'])} ${esc(l['호'])}호 ${esc(l['거래유형'])}</h3><button class="x" onclick="closeSheet()">✕</button></div>
@@ -561,7 +575,7 @@ function viewClient(){
 }
 function openClient(id){
   const k = DB['고객'].find(x=>x.ID===id); if(!k) return;
-  SHEET_CTX={t:'client',id};
+  setCtx({t:'client',id});
   const ms = matchListings(k);
   showSheet(`<div class="hd"><h3>${esc(k['이름'])} · ${esc(k['구분'])}</h3><button class="x" onclick="closeSheet()">✕</button></div>
    <div class="kv"><div>연락처</div><div>${tel(k['연락처'])}</div><div>예산</div><div>${won(k['예산'])||'-'}${k['월세한도']?' / 월 '+k['월세한도']+'만':''}</div>
@@ -655,8 +669,8 @@ function openForm(sheet, rec){
    <form id="frm" onsubmit="submitForm(event,'${sheet}','${esc(rec.ID||'')}')">${fs.map(field).join('')}
    <div class="btns"><button class="btn pri" type="submit">저장</button>
    ${rec.ID?`<button class="btn del" type="button" onclick="removeRec('${sheet}','${esc(rec.ID)}')">삭제</button>`:''}
-   <button class="btn" type="button" onclick="closeSheet()">취소</button></div></form>`);
-  SHEET_CTX = {t:'form'};
+   <button class="btn" type="button" onclick="appBack()">취소</button></div></form>`);
+  setCtx({t:'form'});
   if(sheet==='계약') autoEnd();
 }
 function autoEnd(){ // 잔금일 입력 시 만료일 자동(2년)
@@ -745,7 +759,7 @@ function showSheet(html){ document.getElementById('sheet').innerHTML = html; doc
 function lockBody(on){ const b=document.body;
   if(on){ if(b.classList.contains('lock')) return; window.__sy=window.scrollY||0; b.style.top=(-window.__sy)+'px'; b.classList.add('lock'); }
   else { if(!b.classList.contains('lock')) return; b.classList.remove('lock'); b.style.top=''; window.scrollTo(0,window.__sy||0); } }
-function closeSheet(){ document.getElementById('bg').classList.remove('on'); lockBody(false); SHEET_CTX = null; }
+function closeSheet(){ document.getElementById('bg').classList.remove('on'); lockBody(false); SHEET_CTX = null; SHEET_STACK = []; }
 function render(){
   if(!DB) return;
   const v = {home:viewHome, map:viewMap, list:viewList, client:viewClient, search:viewSearch}[VIEW];

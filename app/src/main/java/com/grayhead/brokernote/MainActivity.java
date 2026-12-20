@@ -247,7 +247,16 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (web != null) {
             web.evaluateJavascript("(function(){if(window.appBack)return appBack()?1:0;var b=document.getElementById('bg');if(b&&b.classList.contains('on')){closeSheet();return 1}return 0})()",
-                    v -> { if (!"1".equals(v)) MainActivity.super.onBackPressed(); });
-        } else super.onBackPressed();
+                    v -> { if (!"1".equals(v)) exitOrWarn(); });
+        } else exitOrWarn();
+    }
+
+    /** 홈 화면에서 뒤로가기: 2초 안에 한 번 더 눌러야 종료 (실수로 앱이 꺼지지 않게) */
+    private long lastBack = 0;
+    private void exitOrWarn() {
+        long now = System.currentTimeMillis();
+        if (now - lastBack < 2000) { MainActivity.super.onBackPressed(); return; }
+        lastBack = now;
+        android.widget.Toast.makeText(this, "한 번 더 누르면 종료됩니다", android.widget.Toast.LENGTH_SHORT).show();
     }
 }
