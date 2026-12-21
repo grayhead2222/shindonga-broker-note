@@ -17,7 +17,7 @@ const SHEETS = {
 
 const HEADERS = {
   '동구성':   ['동', '최저층', '최고층', '라인', '제외호수', '비고', '라인평형'],
-  '세대정보': ['동', '호', '평형', '소유자', '소유자연락처', '거주형태', '메모'],
+  '세대정보': ['동', '호', '평형', '소유자', '소유자연락처', '거주형태', '관리', '관리부동산', '관리부동산연락처', '메모'],
   '계약':     ['ID', '동', '호', '거래유형', '임대인', '임대인연락처', '임차인', '임차인연락처',
                '보증금', '월세', '계약일', '잔금일', '만료일', '갱신권사용', '재계약상태', '확인일', '메모'],
   '매물':     ['ID', '접수일', '동', '호', '거래유형', '가격', '월세', '의뢰인', '의뢰인연락처',
@@ -160,6 +160,7 @@ function saveRecord(key, sheetName, rec) {
   lock.waitLock(20000);
   try {
     const sh = getOrCreate_(sheetName);
+    ensureCols_(sh, sheetName);
     const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
     const hasId = head.indexOf('ID') >= 0;
     if (hasId && !rec.ID) rec.ID = newId_(ID_PREFIX[sheetName] || 'X');
@@ -179,6 +180,20 @@ function saveRecord(key, sheetName, rec) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** 새로 생긴 머리글(예: 세대정보 '관리')이 시트에 없으면 오른쪽 끝에 추가 */
+function ensureCols_(sh, sheetName) {
+  const want = HEADERS[sheetName] || [];
+  const lastCol = sh.getLastColumn();
+  const cur = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+  if (!cur.filter(String).length) return;
+  want.forEach(col => {
+    if (cur.indexOf(col) < 0) {
+      sh.getRange(1, sh.getLastColumn() + 1).setValue(col).setFontWeight('bold').setBackground('#e8eef7');
+      cur.push(col);
+    }
+  });
 }
 
 function deleteRecord(authKey, sheetName, key) {

@@ -63,6 +63,8 @@ table.grid td.fl{font-size:11px;color:var(--sub);text-align:right;padding-right:
 .u.due{background:var(--due);border-color:#f3a9a3;color:var(--dueInk)}
 .u.own{background:var(--own);color:var(--ownInk)}
 .u.dim{opacity:.25}
+.u .mg{position:absolute;right:3px;bottom:3px;min-width:14px;height:14px;line-height:14px;border-radius:4px;font-size:9px;font-weight:700;text-align:center;padding:0 2px}
+.u .mg.s{background:var(--brand);color:#fff}.u .mg.o{background:#8a93a3;color:#fff}
 .u .dot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--sale);box-shadow:0 0 0 2px #fff}
 .u.void{visibility:hidden}
 table.grid th.grp{font-size:13px;color:var(--ink);font-weight:700;border-radius:8px;padding:6px 4px}
@@ -137,7 +139,8 @@ const OPTIONS = {
   고객상태: ['활성','보류','계약완료'],
   거주형태: ['','자가','임대','공실'],
   광고: ['','미등록','등록'],
-  연락처역할: ['','임차인','임대인','소유자','매수인','매도인','기타']
+  연락처역할: ['','임차인','임대인','소유자','매수인','매도인','기타'],
+  관리: ['','신동아','타부동산']
 };
 const FORMS = {
   계약: [
@@ -161,7 +164,7 @@ const FORMS = {
   ],
   세대정보: [
     ['동','dong'],['호','text'],['평형','text'],['소유자','text'],['소유자연락처','tel'],
-    ['거주형태','sel:거주형태'],['메모','area']
+    ['거주형태','sel:거주형태'],['관리','sel:관리','관리 부동산'],['관리부동산','text','타 부동산 상호 (예: OO공인중개사)'],['관리부동산연락처','tel','타 부동산 연락처'],['메모','area']
   ],
   연락처: [
     ['동','dong'],['호','text'],['이름','text','이름 (모르면 비워도 됨)'],['역할','sel:연락처역할'],['관계','text','관계 (예: 아들, 부인)'],
@@ -275,6 +278,12 @@ function currentContract(d,h){
   if(latest['재계약상태']==='종료') return null;
   const dd = days(latest['만료일']);
   return (dd===null || dd >= -30) ? latest : null;
+}
+function mgrText(info){
+  const m = info && info['관리'];
+  if(m==='신동아') return '<span class="pill p-lease">신동아 관리</span>';
+  if(m==='타부동산') return `<span class="pill p-gray">타 부동산 관리</span> ${esc(info['관리부동산']||'')} ${info['관리부동산연락처']?tel(info['관리부동산연락처']):''}`;
+  return '-';
 }
 function unitInfo(d,h){ return IX().u[key(d,h)] || null; }
 function unitListings(d,h){ return IX().l[key(d,h)] || []; }
@@ -393,13 +402,13 @@ function viewMap(){
   const groups = [];
   D.lines.forEach(l=>{ const py=LP[l]||''; const g=groups[groups.length-1]; if(g && g.py===py) g.lines.push(l); else groups.push({py, lines:[l]}); });
   const pys = [...new Set(groups.map(g=>g.py).filter(Boolean))];
-  const filters = ['전체','임대중','갱신협의','만료임박','매물','자가', ...pys.length>1 ? pys.map(p=>p+'평') : []];
+  const filters = ['전체','임대중','갱신협의','만료임박','매물','자가','신동아관리','타부동산', ...pys.length>1 ? pys.map(p=>p+'평') : []];
   const gapTd = tag => `<${tag} class="gap"></${tag}>`;
   let head = '<tr><th class="fl"></th>' + groups.map((g,i)=>(i?gapTd('th'):'') +
     `<th colspan="${g.lines.length}" class="grp" style="background:${PY_TINT[g.py]||'#eef0f3'}">${g.py?g.py+'평':'평형 미입력'}<span>${g.lines[0]}~${g.lines[g.lines.length-1]}호 · ${g.lines.length}라인</span></th>`).join('') + '</tr>';
   head += '<tr><th class="fl"></th>' + groups.map((g,i)=>(i?gapTd('th'):'') + g.lines.map(l=>`<th class="ln">${l}호<b>${g.py?g.py+'평':''}</b></th>`).join('')).join('') + '</tr>';
   let body = '';
-  let cnt = {lease:0,warn:0,due:0,sale:0,own:0,total:0};
+  let cnt = {lease:0,warn:0,due:0,sale:0,own:0,total:0,ms:0,mo:0};
   for(let f=D.min; f<=D.max; f++){   // 1층부터 위에서 아래로
     body += `<tr><td class="fl">${f}F</td>`;
     D.lines.forEach((l,idx)=>{
@@ -408,12 +417,13 @@ function viewMap(){
       if(D.ex.includes(ho)){ body += `<td><div class="u void"></div></td>`; return; }
       const s = unitState(D.dong, ho);
       cnt.total++; if(s.cls) cnt[s.cls]=(cnt[s.cls]||0)+1; if(s.sale) cnt.sale++;
+      const mg = s.info && s.info['관리']; if(mg==='신동아') cnt.ms++; else if(mg==='타부동산') cnt.mo++;
       const match = MAP_FILTER==='전체' || (MAP_FILTER==='임대중'&&['lease','warn','due'].includes(s.cls)) ||
         (MAP_FILTER==='갱신협의'&&s.cls==='warn') || (MAP_FILTER==='만료임박'&&s.cls==='due') ||
-        (MAP_FILTER==='매물'&&s.sale) || (MAP_FILTER==='자가'&&s.cls==='own') || (MAP_FILTER.endsWith('평')&&LP[l]+'평'===MAP_FILTER);
+        (MAP_FILTER==='매물'&&s.sale) || (MAP_FILTER==='신동아관리'&&mg==='신동아') || (MAP_FILTER==='타부동산'&&mg==='타부동산') || (MAP_FILTER==='자가'&&s.cls==='own') || (MAP_FILTER.endsWith('평')&&LP[l]+'평'===MAP_FILTER);
       const ex = s.c && s.c['거래유형']!=='매매' && s.c['만료일'] ? '~'+String(s.c['만료일']).slice(2,7).replace('-','.') : (s.info&&s.info['평형']&&pyNum(s.info['평형'])!==LP[l]?pyNum(s.info['평형'])+'평':(s.info&&s.info['거주형태']||''));
       body += `<td><div class="u ${s.cls} ${match?'':'dim'}" onclick="openUnit('${D.dong}','${ho}')">
-        ${s.sale?'<span class="dot"></span>':''}<div class="ho">${ho}</div><div class="nm"${s.faint?' style="opacity:.55;font-style:italic"':''}>${esc(s.name)}</div><div class="ex">${esc(ex)}</div></div></td>`;
+        ${s.sale?'<span class="dot"></span>':''}${mg==='신동아'?'<span class="mg s">신</span>':mg==='타부동산'?'<span class="mg o">타</span>':''}<div class="ho">${ho}</div><div class="nm"${s.faint?' style="opacity:.55;font-style:italic"':''}>${esc(s.name)}</div><div class="ex">${esc(ex)}</div></div></td>`;
     });
     body += '</tr>';
   }
@@ -427,6 +437,8 @@ function viewMap(){
     <span><i style="background:var(--due)"></i>만료임박(2개월↓) ${cnt.due||0}</span>
     <span><i style="background:var(--own)"></i>자가·매매 ${cnt.own||0}</span>
     <span><i style="background:var(--sale);border-radius:50%"></i>매물 ${cnt.sale}</span>
+    <span><i style="background:var(--brand)"></i>신동아 관리 ${cnt.ms}</span>
+    <span><i style="background:#8a93a3"></i>타 부동산 ${cnt.mo}</span>
     <span>전체 ${cnt.total}세대</span>
   </div>`;
 }
@@ -473,7 +485,8 @@ function openUnit(d,h){
   <div class="hd"><h3>${d}동 ${h}호 ${unitPy(d,h)?'· '+esc(unitPy(d,h))+'평':''}</h3><button class="x" onclick="closeSheet()">✕</button></div>
   <div class="sec"><h4>세대 정보<span class="sp"></span><button class="btn sm" onclick='openForm("세대정보",${esc(JSON.stringify(Object.assign({동:d,호:h},info)))})'>수정</button></h4>
     <div class="kv"><div>소유자</div><div>${esc(info['소유자']||'-')} ${tel(info['소유자연락처'])}</div>
-    <div>거주형태</div><div>${esc(info['거주형태']||'-')}</div>${info['메모']?`<div>메모</div><div>${esc(info['메모'])}</div>`:''}</div></div>
+    <div>거주형태</div><div>${esc(info['거주형태']||'-')}</div>
+    <div>관리</div><div>${mgrText(info)}</div>${info['메모']?`<div>메모</div><div>${esc(info['메모'])}</div>`:''}</div></div>
   <div class="sec"><h4>현재 계약<span class="sp"></span>${c?`<button class="btn sm" onclick="editRec('계약','${esc(c.ID)}')">수정</button>`:''}</h4>${cur}</div>
   <div class="sec"><h4>매물 (${lst.length})</h4>
     ${lst.length?lst.map(l=>`<div class="hist" onclick="editRec('매물','${esc(l.ID)}')"><b>${esc(l['거래유형'])} ${price(l)}</b> · <span class="pill ${ACTIVE_LISTING.includes(l['상태'])?'p-sale':'p-gray'}">${esc(l['상태'])}</span><br>${esc(l['접수일'])} 접수 · ${esc(l['의뢰인']||'')} ${esc(l['메모']||'')}</div>`).join(''):'<div class="empty">없음</div>'}</div>
@@ -658,7 +671,7 @@ function openForm(sheet, rec){
     const v = rec[k] ?? '';
     const L = `<label>${esc(ph||k)}</label>`;
     if(t==='dong') return `<div class="f">${L}<select name="${k}">${sheet==='상담기록'?`<option value="" ${v===''||v==null?'selected':''}>- (세대 없음)</option>`:''}${ds.map(x=>`<option ${String(v).replace(/동$/,'')===x.dong?'selected':''} value="${x.dong}">${x.dong}동</option>`).join('')}</select></div>`;
-    if(t.startsWith('sel:')) return `<div class="f">${L}<select name="${k}">${OPTIONS[t.slice(4)].map(o=>`<option ${String(v)===o?'selected':''} value="${o}">${o||'-'}</option>`).join('')}</select></div>`;
+    if(t.startsWith('sel:')) return `<div class="f">${L}<select name="${k}">${OPTIONS[t.slice(4)].map(o=>`<option ${String(v)===o?'selected':''} value="${o}">${(t==='sel:관리'?{'':'- (미지정)','신동아':'신동아 관리','타부동산':'타 부동산 관리'}[o]:o)||'-'}</option>`).join('')}</select></div>`;
     if(t==='area') return `<div class="f">${L}<textarea name="${k}">${esc(v)}</textarea></div>`;
     const type = {date:'date',num:'number',tel:'tel',datetime:'datetime-local'}[t]||'text';
     const val = t==='datetime' ? String(v).replace(' ','T') : v;
@@ -672,6 +685,12 @@ function openForm(sheet, rec){
    <button class="btn" type="button" onclick="appBack()">취소</button></div></form>`);
   setCtx({t:'form'});
   if(sheet==='계약') autoEnd();
+  if(sheet==='세대정보') mgrToggle();
+}
+function mgrToggle(){
+  const f=document.getElementById('frm'); if(!f||!f.관리) return;
+  const set=()=>{ const on=f.관리.value==='타부동산'; ['관리부동산','관리부동산연락처'].forEach(n=>{ if(f[n]) f[n].closest('.f').style.display=on?'':'none'; }); };
+  f.관리.addEventListener('change',set); set();
 }
 function autoEnd(){ // 잔금일 입력 시 만료일 자동(2년)
   const f = document.getElementById('frm'); if(!f) return;
@@ -705,6 +724,7 @@ function submitForm(e, sheet, id){
   if(sheet==='계약' && rec['거래유형']!=='매매' && rec['잔금일'] && rec['만료일'] && rec['만료일'] <= rec['잔금일'] &&
      !confirm('만료일이 잔금일보다 빠릅니다. 그래도 저장할까요?')) return;
   if(sheet==='상담기록' && !rec['동']) rec['호'] = '';
+  if(sheet==='세대정보' && rec['관리']!==undefined && rec['관리']!=='타부동산'){ rec['관리부동산']=''; rec['관리부동산연락처']=''; }
   SAVING = true; setTimeout(()=>SAVING=false, 800);
   save(sheet, rec, '저장').catch(()=>{
     // 실패: 입력한 내용 그대로 다시 열어 줌 (다른 입력창을 쓰는 중이면 알림만)
@@ -792,7 +812,7 @@ const Demo = (()=>{
     const lines = String(D.라인).split(',').map(Number);
     for(let f=1; f<=13; f++) for(const l of lines){
       const ho=String(f*100+l), r=rnd();
-      db['세대정보'].push({동:D.동,호:ho,평형:pyMap[l],소유자:nm(),소유자연락처:ph(),거주형태:r<0.45?'자가':'임대',메모:''});
+      const mr=rnd(); db['세대정보'].push({동:D.동,호:ho,평형:pyMap[l],소유자:nm(),소유자연락처:ph(),거주형태:r<0.45?'자가':'임대',관리:mr<0.25?'신동아':(mr<0.35?'타부동산':''),관리부동산:mr>=0.25&&mr<0.35?'OO공인중개사':'',관리부동산연락처:'',메모:''});
       if(r>=0.45){
         const type = rnd()<0.55?'전세':(rnd()<0.6?'월세':'반전세');
         const end = add(Math.floor(rnd()*720)-20);
