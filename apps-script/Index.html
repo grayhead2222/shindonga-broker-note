@@ -63,6 +63,7 @@ table.grid td.fl{font-size:11px;color:var(--sub);text-align:right;padding-right:
 .u.due{background:var(--due);border-color:#f3a9a3;color:var(--dueInk)}
 .u.own{background:var(--own);color:var(--ownInk)}
 .u.dim{opacity:.25}
+.f.chk label{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink);padding:6px 0}.f.chk input{width:20px;height:20px}
 .u .mg{position:absolute;right:3px;bottom:3px;min-width:14px;height:14px;line-height:14px;border-radius:4px;font-size:9px;font-weight:700;text-align:center;padding:0 2px}
 .u .mg.s{background:var(--brand);color:#fff}.u .mg.o{background:#8a93a3;color:#fff}
 .u .dot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--sale);box-shadow:0 0 0 2px #fff}
@@ -163,7 +164,8 @@ const FORMS = {
     ['월세한도','num','월세 한도 (만원)'],['입주희망일','date'],['상태','sel:고객상태'],['메모','area']
   ],
   세대정보: [
-    ['동','dong'],['호','text'],['평형','text'],['소유자','text'],['소유자연락처','tel'],
+    ['동','dong'],['호','text'],['평형','text'],['소유자','text','소유자 (공동명의면 대표 소유자)'],['소유자연락처','tel'],
+    ['공동명의','chk','공동명의 (소유자가 2명 이상)'],['공동소유자2','text','공동소유자 2 이름'],['공동소유자2연락처','tel','공동소유자 2 연락처'],['공동소유자3','text','공동소유자 3 이름 (있을 때만)'],['공동소유자3연락처','tel','공동소유자 3 연락처'],
     ['거주형태','sel:거주형태'],['관리','sel:관리','관리 부동산'],['관리부동산','text','타 부동산 상호 (예: OO공인중개사)'],['관리부동산연락처','tel','타 부동산 연락처'],['메모','area']
   ],
   연락처: [
@@ -279,6 +281,8 @@ function currentContract(d,h){
   const dd = days(latest['만료일']);
   return (dd===null || dd >= -30) ? latest : null;
 }
+function isYes(v){ return v===true || /^(y|yes|true|o|1|공동|공동명의)$/i.test(String(v??'').trim()); }
+function isJoint(info){ return !!info && (isYes(info['공동명의']) || !!info['공동소유자2'] || !!info['공동소유자3']); }
 function mgrText(info){
   const m = info && info['관리'];
   if(m==='신동아') return '<span class="pill p-lease">신동아 관리</span>';
@@ -303,7 +307,7 @@ function unitState(d,h){
   let name = '', faint = false;
   if(c && c['거래유형']!=='매매') name = c['임차인'] || '';
   else if(c) name = c['임차인'] || '';
-  else if(info) name = info['소유자'] || '';
+  else if(info){ name = info['소유자'] || ''; const n=[2,3].filter(i=>info['공동소유자'+i]).length; if(name && n) name += ' 외'+n; }
   if(!name){   // 이름이 없으면 관련 연락처 이름을 흐리게 표시
     const p = (IX().p[key(d,h)]||[])[0];
     if(p){ name = [p['이름'],p['역할'],p['관계']].filter(Boolean).join(' ') || '관련 연락처'; faint = true; }
@@ -484,7 +488,7 @@ function openUnit(d,h){
   const html = `
   <div class="hd"><h3>${d}동 ${h}호 ${unitPy(d,h)?'· '+esc(unitPy(d,h))+'평':''}</h3><button class="x" onclick="closeSheet()">✕</button></div>
   <div class="sec"><h4>세대 정보<span class="sp"></span><button class="btn sm" onclick='openForm("세대정보",${esc(JSON.stringify(Object.assign({동:d,호:h},info)))})'>수정</button></h4>
-    <div class="kv"><div>소유자</div><div>${esc(info['소유자']||'-')} ${tel(info['소유자연락처'])}</div>
+    <div class="kv"><div>소유자${isJoint(info)?'<br><span class="pill p-lease" style="margin-top:3px">공동명의</span>':''}</div><div>${esc(info['소유자']||'-')}${isJoint(info)?' <span class="cnt">대표</span>':''} ${tel(info['소유자연락처'])}</div>${[2,3].filter(n=>info['공동소유자'+n]||info['공동소유자'+n+'연락처']).map(n=>`<div>공동소유자</div><div>${esc(info['공동소유자'+n]||'-')} ${tel(info['공동소유자'+n+'연락처'])}</div>`).join('')}
     <div>거주형태</div><div>${esc(info['거주형태']||'-')}</div>
     <div>관리</div><div>${mgrText(info)}</div>${info['메모']?`<div>메모</div><div>${esc(info['메모'])}</div>`:''}</div></div>
   <div class="sec"><h4>현재 계약<span class="sp"></span>${c?`<button class="btn sm" onclick="editRec('계약','${esc(c.ID)}')">수정</button>`:''}</h4>${cur}</div>
@@ -673,6 +677,7 @@ function openForm(sheet, rec){
     if(t==='dong') return `<div class="f">${L}<select name="${k}">${sheet==='상담기록'?`<option value="" ${v===''||v==null?'selected':''}>- (세대 없음)</option>`:''}${ds.map(x=>`<option ${String(v).replace(/동$/,'')===x.dong?'selected':''} value="${x.dong}">${x.dong}동</option>`).join('')}</select></div>`;
     if(t.startsWith('sel:')) return `<div class="f">${L}<select name="${k}">${OPTIONS[t.slice(4)].map(o=>`<option ${String(v)===o?'selected':''} value="${o}">${(t==='sel:관리'?{'':'- (미지정)','신동아':'신동아 관리','타부동산':'타 부동산 관리'}[o]:o)||'-'}</option>`).join('')}</select></div>`;
     if(t==='area') return `<div class="f">${L}<textarea name="${k}">${esc(v)}</textarea></div>`;
+    if(t==='chk') return `<div class="f chk"><label><input type="checkbox" name="${k}" value="Y" ${isYes(v)?'checked':''}> ${esc(ph||k)}</label></div>`;
     const type = {date:'date',num:'number',tel:'tel',datetime:'datetime-local'}[t]||'text';
     const val = t==='datetime' ? String(v).replace(' ','T') : v;
     return `<div class="f">${L}<input name="${k}" type="${type}" ${t==='num'?'inputmode="numeric"':''} value="${esc(val)}"></div>`;
@@ -685,7 +690,12 @@ function openForm(sheet, rec){
    <button class="btn" type="button" onclick="appBack()">취소</button></div></form>`);
   setCtx({t:'form'});
   if(sheet==='계약') autoEnd();
-  if(sheet==='세대정보') mgrToggle();
+  if(sheet==='세대정보'){ mgrToggle(); jointToggle(); }
+}
+function jointToggle(){
+  const f=document.getElementById('frm'); if(!f||!f.공동명의) return;
+  const set=()=>{ const on=f.공동명의.checked; ['공동소유자2','공동소유자2연락처','공동소유자3','공동소유자3연락처'].forEach(n=>{ if(f[n]) f[n].closest('.f').style.display=on?'':'none'; }); };
+  f.공동명의.addEventListener('change',set); set();
 }
 function mgrToggle(){
   const f=document.getElementById('frm'); if(!f||!f.관리) return;
@@ -713,6 +723,7 @@ function submitForm(e, sheet, id){
   const fd = new FormData(e.target); const rec = {};
   fd.forEach((v,k)=>{ rec[k] = (k==='일시') ? String(v).replace('T',' ') : (typeof v==='string' ? v.trim() : v); });
   if(rec['호']!==undefined) rec['호'] = String(rec['호']).replace(/[^0-9]/g,'');   // "1203호", " 1203" → 1203
+  (FORMS[sheet]||[]).forEach(([k,t])=>{ if(t==='chk') rec[k] = fd.has(k) ? 'Y' : ''; });
   if(id) rec.ID = id;
   else if(ID_PFX[sheet]) rec.ID = ID_PFX[sheet] + Date.now().toString(36) + Math.random().toString(36).slice(2,5);   // 고유번호: 두 번 전송돼도 한 줄
   const needUnit = !['상담기록','고객'].includes(sheet);
@@ -724,6 +735,13 @@ function submitForm(e, sheet, id){
   if(sheet==='계약' && rec['거래유형']!=='매매' && rec['잔금일'] && rec['만료일'] && rec['만료일'] <= rec['잔금일'] &&
      !confirm('만료일이 잔금일보다 빠릅니다. 그래도 저장할까요?')) return;
   if(sheet==='상담기록' && !rec['동']) rec['호'] = '';
+  if(sheet==='세대정보'){
+    if(rec['공동명의']==='Y' && !rec['공동소유자2'] && !rec['공동소유자3']){ toast('공동소유자 이름을 1명 이상 입력해 주세요'); return; }
+    if(rec['공동명의']!=='Y'){
+      if((rec['공동소유자2']||rec['공동소유자3']) && !confirm('공동명의 체크를 해제하면 공동소유자 정보가 지워집니다. 계속할까요?')) return;
+      ['공동소유자2','공동소유자2연락처','공동소유자3','공동소유자3연락처'].forEach(k=>rec[k]='');
+    }
+  }
   if(sheet==='세대정보' && rec['관리']!==undefined && rec['관리']!=='타부동산'){ rec['관리부동산']=''; rec['관리부동산연락처']=''; }
   SAVING = true; setTimeout(()=>SAVING=false, 800);
   save(sheet, rec, '저장').catch(()=>{
@@ -812,7 +830,7 @@ const Demo = (()=>{
     const lines = String(D.라인).split(',').map(Number);
     for(let f=1; f<=13; f++) for(const l of lines){
       const ho=String(f*100+l), r=rnd();
-      const mr=rnd(); db['세대정보'].push({동:D.동,호:ho,평형:pyMap[l],소유자:nm(),소유자연락처:ph(),거주형태:r<0.45?'자가':'임대',관리:mr<0.25?'신동아':(mr<0.35?'타부동산':''),관리부동산:mr>=0.25&&mr<0.35?'OO공인중개사':'',관리부동산연락처:'',메모:''});
+      const mr=rnd(); db['세대정보'].push({동:D.동,호:ho,평형:pyMap[l],소유자:nm(),소유자연락처:ph(),거주형태:r<0.45?'자가':'임대',관리:mr<0.25?'신동아':(mr<0.35?'타부동산':''),관리부동산:mr>=0.25&&mr<0.35?'OO공인중개사':'',관리부동산연락처:'',메모:'',...(rnd()<0.12?{공동명의:'Y',공동소유자2:nm(),공동소유자2연락처:ph()}:{})});
       if(r>=0.45){
         const type = rnd()<0.55?'전세':(rnd()<0.6?'월세':'반전세');
         const end = add(Math.floor(rnd()*720)-20);

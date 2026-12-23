@@ -17,7 +17,8 @@ const SHEETS = {
 
 const HEADERS = {
   '동구성':   ['동', '최저층', '최고층', '라인', '제외호수', '비고', '라인평형'],
-  '세대정보': ['동', '호', '평형', '소유자', '소유자연락처', '거주형태', '관리', '관리부동산', '관리부동산연락처', '메모'],
+  '세대정보': ['동', '호', '평형', '소유자', '소유자연락처', '거주형태', '관리', '관리부동산', '관리부동산연락처', '메모',
+    '공동명의', '공동소유자2', '공동소유자2연락처', '공동소유자3', '공동소유자3연락처'],
   '계약':     ['ID', '동', '호', '거래유형', '임대인', '임대인연락처', '임차인', '임차인연락처',
                '보증금', '월세', '계약일', '잔금일', '만료일', '갱신권사용', '재계약상태', '확인일', '메모'],
   '매물':     ['ID', '접수일', '동', '호', '거래유형', '가격', '월세', '의뢰인', '의뢰인연락처',
@@ -411,7 +412,16 @@ function buildPhonebook_() {
     const d = D(u['동']), h = String(u['호']);
     add(u['소유자연락처'], {
       name: u['소유자'] || '', role: '소유자', unit: d + '-' + h, py: pyOf(d, h),
-      line: [u['거주형태'], u['메모']].filter(String).join(' · '), date: '', logs: logsFor(d, h, u['소유자'])
+      line: [u['공동소유자2'] ? '공동명의' : '', u['거주형태'], u['메모']].filter(v => v).join(' · '), date: '', logs: logsFor(d, h, u['소유자'])
+    });
+    // 공동소유자: 대표 소유자 이름과 함께 표시
+    [2, 3].forEach(n => {
+      if (!u['공동소유자' + n] && !u['공동소유자' + n + '연락처']) return;
+      add(u['공동소유자' + n + '연락처'], {
+        name: u['공동소유자' + n] || '', role: '공동소유자', unit: d + '-' + h, py: pyOf(d, h),
+        line: ['공동명의' + (u['소유자'] ? ' (대표 ' + u['소유자'] + ')' : ''), u['거주형태'], u['메모']].filter(v => v).join(' · '),
+        date: '', logs: logsFor(d, h, u['공동소유자' + n])
+      });
     });
   });
 
@@ -455,7 +465,7 @@ function buildPhonebook_() {
   Object.keys(people).forEach(k => {
     people[k].sort((a, b) => String(b.date).localeCompare(String(a.date)));
     // 같은 세대의 '소유자' 항목은 임대인·매도인 항목이 있으면 생략
-    people[k] = people[k].filter(r => !(r.role === '소유자' && people[k].some(o => o !== r && o.unit === r.unit)));
+    people[k] = people[k].filter(r => !((r.role === '소유자' || r.role === '공동소유자') && people[k].some(o => o !== r && o.unit === r.unit && o.role !== '소유자' && o.role !== '공동소유자')));
     people[k] = people[k].slice(0, 4);
   });
   return { ok: true, updated: Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm'), count: Object.keys(people).length, people: people };
