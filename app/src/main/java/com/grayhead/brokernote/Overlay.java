@@ -66,4 +66,7 @@ final class Overlay {
 
     static void post(Runnable r) { MAIN.post(r); }
     static void postDelayed(Runnable r, long ms) { MAIN.postDelayed(r, ms); }
+    static void toast(android.content.Context c, String msg) {
+        MAIN.post(() -> android.widget.Toast.makeText(c.getApplicationContext(), msg, android.widget.Toast.LENGTH_LONG).show());
+    }
 }

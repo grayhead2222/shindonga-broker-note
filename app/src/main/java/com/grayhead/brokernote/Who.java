@@ -44,11 +44,18 @@ final class Who {
         return s;
     }
 
-    JSONObject row(String when, String content) {
+    static String newId() {
+        return "G" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
+    }
+
+    JSONObject row(String when, String content) { return row(newId(), when, content); }
+
+    /** 같은 ID로 다시 보내면 시트의 같은 줄이 고쳐짐 (요약이 나중에 도착할 때 사용) */
+    JSONObject row(String id, String when, String content) {
         JSONObject r = new JSONObject();
         try {
             // 고유번호: 같은 기록이 두 번 전송돼도 시트에는 한 줄만 남음
-            r.put("ID", "G" + Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36));
+            r.put("ID", id);
             r.put("일시", when);
             r.put("동", dong);
             r.put("호", ho);

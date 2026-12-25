@@ -89,28 +89,34 @@ final class CallTracker {
         btns.setPadding(0, Ui.dp(c, 6), 0, 0);
         card.addView(btns);
 
-        Runnable factOnly = () -> {
-            if (done[0]) return;
-            done[0] = true;
-            LogQueue.add(c, who.row(when, head));
-            Overlay.close(card);
-        };
-        btns.addView(Ui.button(c, "저장", v -> {
-            if (done[0]) return;
-            done[0] = true;
-            StringBuilder sb = new StringBuilder(head);
-            String s = summary.getText().toString().trim();
-            String m = memo.getText().toString().trim();
-            if (!s.isEmpty()) sb.append("\n").append(s);
-            if (!m.isEmpty()) sb.append("\n메모: ").append(m);
-            LogQueue.add(c, who.row(when, sb.toString()));
-            Overlay.close(card);
-        }), new LinearLayout.LayoutParams(0, -2, 1f));
-        btns.addView(Ui.button(c, "닫기 (통화만 기록)", v -> factOnly.run()));
+        final String rowId = Who.newId();               // 이 통화 기록의 고유번호 (요약이 늦게 와도 같은 줄을 고침)
+        final String[] sumText = {""};                  // 도착한 요약
+        final String[] memoAtSave = {""};
+        final boolean[] summarizing = {false};
 
-        // 5분 동안 아무것도 안 하면 통화 사실만 기록하고 닫음
+        // 저장 내용 만들기: 통화 사실 + 요약 + 메모
+        java.util.function.Function<String, String> content = (sum) -> {
+            StringBuilder sb = new StringBuilder(head);
+            if (sum != null && !sum.trim().isEmpty()) sb.append("\n").append(sum.trim());
+            if (!memoAtSave[0].isEmpty()) sb.append("\n메모: ").append(memoAtSave[0]);
+            return sb.toString();
+        };
+        Runnable saveNow = () -> {
+            if (done[0]) return;
+            done[0] = true;
+            memoAtSave[0] = memo.getText().toString().trim();
+            String s = summary.getVisibility() == View.VISIBLE ? summary.getText().toString() : sumText[0];
+            sumText[0] = s;
+            LogQueue.add(c, who.row(rowId, when, content.apply(s)));
+            Overlay.close(card);
+            if (summarizing[0]) Overlay.toast(c, "녹음 요약이 끝나면 이 기록에 자동으로 더해집니다");
+        };
+        btns.addView(Ui.button(c, "저장", v -> saveNow.run()), new LinearLayout.LayoutParams(0, -2, 1f));
+        btns.addView(Ui.button(c, "닫기", v -> saveNow.run()));
+
+        // 5분 동안 아무것도 안 하면 지금 내용으로 기록하고 닫음
         Overlay.postDelayed(() -> {
-            if (!done[0] && memo.getText().length() == 0) factOnly.run();
+            if (!done[0] && memo.getText().length() == 0) saveNow.run();
         }, 5 * 60 * 1000);
 
         if (!Store.geminiOn(c)) {
@@ -118,16 +124,26 @@ final class CallTracker {
             return card;
         }
 
-        // 녹음 찾기 → 요약
-        new Thread(() -> {
-            Recordings.Found f = null;
-            if (c.checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED) {
+        TextView retry = Ui.text(c, "↻ 다시 요약", 14, Ui.BRAND, true);
+        retry.setPadding(0, Ui.dp(c, 6), 0, 0);
+        retry.setVisibility(View.GONE);
+        card.addView(retry, card.indexOfChild(status) + 1);
+
+        final Recordings.Found[] rec = {null};
+        final Runnable[] summarize = {null};
+        summarize[0] = () -> new Thread(() -> {
+            summarizing[0] = true;
+            Overlay.post(() -> retry.setVisibility(View.GONE));
+            Recordings.Found f = rec[0];
+            if (f == null && c.checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED) {
                 for (int i = 0; i < 8 && f == null; i++) {   // 녹음 파일 저장이 끝날 때까지 최대 약 24초 대기
                     f = Recordings.find(c, start, end);
                     if (f == null) try { Thread.sleep(3000); } catch (InterruptedException ignored) {}
                 }
+                rec[0] = f;
             }
             if (f == null) {
+                summarizing[0] = false;
                 Overlay.post(() -> status.setText(
                         c.checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED
                                 ? "녹음 파일을 찾지 못했습니다. 메모만 남길 수 있습니다."
@@ -135,26 +151,53 @@ final class CallTracker {
                 return;
             }
             if (f.size > Recordings.MAX_BYTES) {
+                summarizing[0] = false;
                 Overlay.post(() -> status.setText("통화가 길어 녹음 요약을 건너뜁니다."));
                 return;
             }
-            Overlay.post(() -> status.setText("녹음 요약 중… (10~30초)"));
-            try {
-                JSONObject body = new JSONObject();
-                body.put("action", "summarize");
-                body.put("mime", f.mime);
-                body.put("context", who.context());
-                body.put("audio", Recordings.base64(c, f.uri));
-                String text = Api.post(c, body, 120000).optString("summary");
-                Overlay.post(() -> {
+            Overlay.post(() -> status.setText("녹음 요약 중… (10~60초) · 먼저 저장해도 됩니다"));
+            String text = null, err = null;
+            for (int t = 0; t < 2 && text == null; t++) {   // 혼잡하면 20초 뒤 한 번 더
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("action", "summarize");
+                    body.put("mime", f.mime);
+                    body.put("context", who.context());
+                    body.put("audio", Recordings.base64(c, f.uri));
+                    text = Api.post(c, body, 120000).optString("summary");
+                } catch (Exception e) {
+                    err = e.getMessage();
+                    if (t == 0 && err != null && err.contains("혼잡")) {
+                        final String e1 = err;
+                        Overlay.post(() -> status.setText("Gemini가 혼잡해 20초 뒤 다시 시도합니다…"));
+                        try { Thread.sleep(20000); } catch (InterruptedException ignored) {}
+                    } else break;
+                }
+            }
+            summarizing[0] = false;
+            if (text != null) {
+                final String tx = text;
+                sumText[0] = tx;
+                if (done[0]) {
+                    // 이미 저장한 기록이면 같은 줄에 요약을 더해서 다시 저장
+                    LogQueue.add(c, who.row(rowId, when, content.apply(tx)));
+                    Overlay.post(() -> Overlay.toast(c, "녹음 요약을 상담기록에 더했습니다"));
+                } else Overlay.post(() -> {
                     status.setText("녹음 요약 (고쳐서 저장할 수 있습니다)");
-                    summary.setText(text);
+                    summary.setText(tx);
                     summary.setVisibility(View.VISIBLE);
                 });
-            } catch (Exception e) {
-                Overlay.post(() -> status.setText("요약 실패: " + e.getMessage()));
+            } else {
+                final String msg = err;
+                Overlay.post(() -> {
+                    if (done[0]) Overlay.toast(c, "녹음 요약 실패 — 통화 기록만 저장했습니다");
+                    status.setText("요약 실패: " + msg);
+                    retry.setVisibility(View.VISIBLE);
+                });
             }
         }).start();
+        retry.setOnClickListener(v -> { if (!summarizing[0]) summarize[0].run(); });
+        summarize[0].run();
         return card;
     }
 }

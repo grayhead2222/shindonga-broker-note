@@ -512,7 +512,8 @@ function summarizeAudio_(b64, mime, context) {
   if (!b64) throw new Error('녹음 파일이 비어 있습니다');
   const preferred = props.getProperty('GEMINI_MODEL');
   // 모델 이름이 바뀌어도 동작하도록 차례로 시도 (스크립트 속성 GEMINI_MODEL로 직접 지정 가능)
-  const models = [preferred, 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-flash-latest'].filter(Boolean);
+  const models = [preferred, 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-flash-lite-latest']
+    .filter((m, i, a) => m && a.indexOf(m) === i);
   const prompt =
     '다음은 서빙고 신동아아파트 전문 공인중개사무소(신동아부동산)와 고객의 통화 녹음입니다.\n' +
     '상대방 정보: ' + (context || '알 수 없음') + '\n\n' +
@@ -526,17 +527,28 @@ function summarizeAudio_(b64, mime, context) {
     generationConfig: { temperature: 0.2 }
   };
   let json = null, lastErr = '';
+  const t0 = Date.now();
+  // 혼잡(429/500/503/504)이면 잠깐 쉬고 한 번 더, 그래도 안 되면 다음 모델로. 모델 없음(404)도 다음 모델로.
+  outer:
   for (let i = 0; i < models.length; i++) {
-    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(models[i]) + ':generateContent', {
-      method: 'post', contentType: 'application/json', payload: JSON.stringify(body),
-      headers: { 'x-goog-api-key': apiKey }, muteHttpExceptions: true
-    });
-    const j = JSON.parse(res.getContentText() || '{}');
-    if (res.getResponseCode() === 200) { json = j; break; }
-    lastErr = 'Gemini 오류 (' + res.getResponseCode() + '): ' + ((j.error && j.error.message) || '').slice(0, 200);
-    if (res.getResponseCode() !== 404) break;   // 모델 없음(404)일 때만 다음 모델로
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (Date.now() - t0 > 85000) break outer;   // 앱 대기시간(2분) 안에 끝내기
+      const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(models[i]) + ':generateContent', {
+        method: 'post', contentType: 'application/json', payload: JSON.stringify(body),
+        headers: { 'x-goog-api-key': apiKey }, muteHttpExceptions: true
+      });
+      const code = res.getResponseCode();
+      let j = {};
+      try { j = JSON.parse(res.getContentText() || '{}'); } catch (e) {}
+      if (code === 200) { json = j; break outer; }
+      lastErr = 'Gemini 오류 (' + code + '): ' + ((j.error && j.error.message) || '').slice(0, 200);
+      const busy = code === 429 || code === 500 || code === 503 || code === 504;
+      if (busy && attempt === 0) { Utilities.sleep(2500); continue; }
+      if (busy || code === 404) continue outer;
+      break outer;   // 키 오류 등은 바로 알림
+    }
   }
-  if (!json) throw new Error(lastErr);
+  if (!json) throw new Error(/\((429|500|503|504)\)/.test(lastErr) ? 'Gemini가 지금 혼잡합니다. 잠시 후 [다시 요약]을 눌러 주세요.' : lastErr);
   const parts = (((json.candidates || [])[0] || {}).content || {}).parts || [];
   const text = parts.map(p => p.text || '').join('').trim();
   return text || '내용 확인 불가';
