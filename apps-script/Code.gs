@@ -76,6 +76,7 @@ function onOpen() {
     .addItem('중복 전화번호 정리 (연락처·고객)', 'dedupePhones')
     .addItem('비밀키 새로 만들기', 'createPopupKey')
     .addItem('Gemini API 키 설정 (통화 녹음 요약)', 'setGeminiKey')
+    .addItem('시간대 보정 (미국→서울, 1회만)', 'fixTimezoneOnce')
     .addToUi();
 }
 
@@ -263,6 +264,67 @@ function getOrCreate_(name) {
     sh.setFrozenRows(1);
   }
   return sh;
+}
+
+/**
+ * 메뉴: 시트 시간대가 미국 태평양(UTC-8)이던 동안 앱이 저장한 날짜·시간을 서울 기준으로 바로잡음 (1회만)
+ * - 상담기록 '일시': 시간대를 바꾸기 전(CUTOFF)에 앱이 만든 줄만 +17시간(여름시간이면 +16시간)
+ * - 날짜 칸(계약일·만료일 등): 앱이 저장해서 '전날 오전 7·8시'로 들어간 값만 다음날 0시로
+ * - 시트에 직접 입력한 날짜(0시)는 건드리지 않음
+ */
+const TZ_FIX_CUTOFF = new Date('2026-12-26T13:44:00+09:00');   // 시트 시간대를 서울로 바꾼 시각
+function fixTimezoneOnce() {
+  const ui = SpreadsheetApp.getUi();
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TZ_FIXED')) { ui.alert('이미 보정했습니다 (' + props.getProperty('TZ_FIXED') + '). 다시 실행하지 않습니다.'); return; }
+  const ss = SpreadsheetApp.getActive();
+  if (ss.getSpreadsheetTimeZone() !== 'Asia/Seoul') { ui.alert('먼저 파일 → 설정에서 시간대를 (GMT+09:00) 서울로 바꿔 주세요.'); return; }
+  if (ui.alert('시간대 보정', '미국 시간으로 저장된 날짜·시간을 서울 시간으로 바로잡습니다. 한 번만 실행됩니다.\n(만약을 위해 파일 → 사본 만들기로 사본을 먼저 만들어 두시길 권합니다)\n\n진행할까요?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const r = fixTimezone_();
+  props.setProperty('TZ_FIXED', Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'));
+  ui.alert('보정 완료\n상담기록 시간 ' + r.dt + '건, 날짜 칸 ' + r.d + '건을 고쳤습니다.');
+}
+function idTime_(id) {
+  id = String(id || '');
+  const m = id.match(/^[A-Z](\d{12})\d{2}$/);   // 시트가 만든 번호: 접두+yyMMddHHmmss(서울)+2자리
+  if (m) { const t = m[1]; return new Date('20' + t.slice(0, 2) + '-' + t.slice(2, 4) + '-' + t.slice(4, 6) + 'T' + t.slice(6, 8) + ':' + t.slice(8, 10) + ':' + t.slice(10, 12) + '+09:00'); }
+  const b = id.match(/^[A-Z]([0-9a-z]{8})/);    // 앱이 만든 번호: 접두+밀리초(36진법)
+  if (b) { const ms = parseInt(b[1], 36); if (ms > 1.7e12 && ms < 2.2e12) return new Date(ms); }
+  return null;
+}
+function laShiftMs_(d) {   // 서울과 LA의 시차 (보통 17시간, 여름시간이면 16시간)
+  const z = Utilities.formatDate(d, 'America/Los_Angeles', 'Z');   // -0800 / -0700
+  return (9 - Number(z.slice(0, 3))) * 3600000;
+}
+function fixTimezone_() {
+  const ss = SpreadsheetApp.getActive();
+  let dt = 0, dOnly = 0;
+  ss.getSheets().forEach(sh => {
+    if (sh.getLastRow() < 2 || sh.getLastColumn() < 1) return;
+    const rng = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn());
+    const vals = rng.getValues();
+    const head = vals[0].map(String);
+    const idCol = head.indexOf('ID');
+    for (let r = 1; r < vals.length; r++) {
+      for (let c = 0; c < head.length; c++) {
+        const v = vals[r][c];
+        if (!(v instanceof Date) || isNaN(v)) continue;
+        let nv = null;
+        if (head[c] === '일시') {
+          const t = idCol >= 0 ? idTime_(vals[r][idCol]) : null;
+          if (t && t < TZ_FIX_CUTOFF) nv = new Date(v.getTime() + laShiftMs_(v));
+        } else {
+          const hh = Number(Utilities.formatDate(v, 'Asia/Seoul', 'H')), mm = Number(Utilities.formatDate(v, 'Asia/Seoul', 'm'));
+          if ((hh === 7 || hh === 8) && mm === 0) {
+            const y = Utilities.formatDate(new Date(v.getTime() + 24 * 3600000), 'Asia/Seoul', 'yyyy-MM-dd');
+            nv = new Date(y + 'T00:00:00+09:00');
+          }
+        }
+        if (nv) { sh.getRange(r + 1, c + 1).setValue(nv); if (head[c] === '일시') dt++; else dOnly++; }
+      }
+    }
+  });
+  return { dt: dt, d: dOnly };
 }
 
 function newId_(prefix) {
