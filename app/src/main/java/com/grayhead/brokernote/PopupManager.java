@@ -233,9 +233,12 @@ public final class PopupManager {
         dismiss();
         android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         final boolean locked = km != null && km.isKeyguardLocked();
-        if (locked) {
-            // 잠금화면: 알림(전체 화면 알림)을 바로 올려야 휴대폰이 카드를 띄워 줌. 카드가 뜨면 알림은 지움
-            diag(c, CallNotify.show(c, number, entries) ? "잠금화면 알림+카드" : "알림 꺼짐(설정 4번)");
+        android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        // 화면이 꺼져 있었으면(잠금이 걸리기 전 몇 초 포함) 잠금과 똑같이 처리
+        final boolean screenOff = (pm != null && !pm.isInteractive()) || CallReceiver.screenWasOff();
+        if (locked || screenOff) {
+            // 잠금·화면 꺼짐: 알림(전체 화면 알림)을 바로 올려야 휴대폰이 카드를 띄워 줌. 카드가 뜨면 알림은 지움
+            diag(c, CallNotify.show(c, number, entries) ? (locked ? "잠금화면 알림+카드" : "화면 꺼짐 알림+카드") : "알림 꺼짐(설정 4번)");
             if (canOverlay(c)) startIncomingActivity(c, number, entries);
             return;
         }

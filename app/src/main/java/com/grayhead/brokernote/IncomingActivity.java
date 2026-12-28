@@ -37,7 +37,8 @@ public class IncomingActivity extends Activity {
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         KeyguardManager kg = getSystemService(KeyguardManager.class);
-        lockedView = kg != null && kg.isKeyguardLocked();
+        // 잠금 상태이거나, 화면이 꺼진 채 울려서 삼성 전체 화면 전화가 뜬 경우 → 누르면 닫히는 카드
+        lockedView = (kg != null && kg.isKeyguardLocked()) || CallReceiver.screenWasOff();
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         // 잠금화면: 카드가 떠 있으면 삼성 전화 화면이 눌리지 않으므로
