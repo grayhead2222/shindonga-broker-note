@@ -39,7 +39,8 @@ public final class PopupManager {
             if (n == null || n.isEmpty() || System.currentTimeMillis() - lastAt > 3 * 60 * 1000) return;
             JSONArray entries = Phonebook.lookup(c, n);
             if (entries == null) return;
-            if (canOverlay(c)) { showOverlayOnly(c, n, entries); diag(c, "통화 중 카드 표시"); }
+            if (canOverlay(c) && startIncomingActivity(c, n, entries)) diag(c, "통화 중 카드 창 표시");
+            else if (canOverlay(c)) { showOverlayOnly(c, n, entries); diag(c, "통화 중 카드 표시"); }
             else {
                 // 위에표시가 막혀 있으면: 알림을 새로 올려 통화 화면 위쪽에 배너로 다시 내려오게 함
                 CallNotify.show(c, n, entries);
@@ -207,17 +208,11 @@ public final class PopupManager {
         dismiss();   // 권한 확인 결과와 상관없이 일단 표시를 시도
         diag(c, CallNotify.show(c, number, entries) ? "알림 표시" : "알림 꺼짐(설정 4번)");
 
-        // 화면이 잠겨 있으면 화면 위 팝업이 잠금화면 뒤에 가려지므로, 잠금화면 위에 뜨는 화면으로 띄움
-        // 삼성 전화가 전체 화면으로 뜨는 경우(잠금 상태, 또는 화면이 꺼져 있다 켜진 경우)에는
-        // 화면 위 팝업이 전화 화면에 가려지므로 전화 화면 위에 뜨는 작은 창으로 띄움
+        // 삼성 전화 팝업은 떠 있는 동안 다른 앱의 '화면 위 팝업'을 숨김 → 숨김 대상이 아닌 작은 카드 창으로 띄움
+        // (잠금·화면 꺼짐·사용 중 모두 같은 방식. 창이 막히면 화면 위 팝업으로)
         android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
-        android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
         boolean locked = km != null && km.isKeyguardLocked();
-        boolean screenWasOff = (pm != null && !pm.isInteractive()) || CallReceiver.screenWasOff();
-        if (locked || screenWasOff) {
-            if (startIncomingActivity(c, number, entries)) { diag(c, locked ? "잠금화면 위에 표시" : "전체화면 전화 위에 표시"); return; }
-        }
-
+        if (startIncomingActivity(c, number, entries)) { diag(c, locked ? "잠금화면 위 카드 창" : "카드 창 표시"); return; }
         showOverlayOnly(c, number, entries);
     }
 
