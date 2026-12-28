@@ -38,7 +38,7 @@ public class IncomingActivity extends Activity {
         w.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
         final android.view.WindowManager.LayoutParams wl = w.getAttributes();
         wl.gravity = Gravity.TOP;
-        wl.y = (int) (getResources().getDisplayMetrics().heightPixels * 0.44);   // 발신자 이름(위)과 받기 버튼(아래) 사이
+        wl.y = PopupManager.cardY(this, 0.44f);   // 기본: 발신자 이름(위)과 받기 버튼(아래) 사이, 설정·끌기로 바꾼 위치 기억
         w.setAttributes(wl);
         current = this;
 
@@ -67,6 +67,7 @@ public class IncomingActivity extends Activity {
                         wl.y = Math.max(0, y0 + (int) (ev.getRawY() - sy));
                         getWindow().setAttributes(wl);
                         return true;
+                    case android.view.MotionEvent.ACTION_UP: PopupManager.saveCardY(IncomingActivity.this, wl.y); return false;
                     default: return false;
                 }
             }

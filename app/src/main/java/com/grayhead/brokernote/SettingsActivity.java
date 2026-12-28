@@ -152,6 +152,25 @@ public class SettingsActivity extends Activity {
         });
         button(main, "팝업 미리보기", false, v -> previewPopup());
 
+        // 카드 위치: 삼성 전화 팝업과 겹치지 않게 고르기
+        main.addView(tv("신동아 카드 위치 (카드를 손가락으로 끌어 옮겨도 그 위치를 기억합니다)", 13, SUB, false));
+        LinearLayout posRow = new LinearLayout(this);
+        posRow.setPadding(0, dp(4), 0, dp(4));
+        String[][] pos = {{"위쪽", "0.08"}, {"가운데", "0.36"}, {"아래쪽", "0.58"}};
+        for (String[] p : pos) {
+            Button b = new Button(this);
+            b.setText(p[0]);
+            b.setAllCaps(false);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            b.setOnClickListener(v -> {
+                Store.put(this, PopupManager.CARD_Y, p[1]);
+                Toast.makeText(this, "카드 위치: " + p[0] + " — 미리보기로 확인해 보세요", Toast.LENGTH_SHORT).show();
+                previewPopup();
+            });
+            posRow.addView(b, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        main.addView(posRow);
+
         // ② 팝업 권한
         LinearLayout perms = card(root, "전화 팝업 설정");
         perms.addView(tv("기본 전화앱은 그대로 쓰고, 등록된 번호로 전화가 오면 화면 위에 카드가 뜹니다. 2번(또는 3번)과 4번 알림을 켜 주세요. 1번 팝업은 삼성 전화 화면에 가려질 수 있어 4번 알림으로도 함께 보여줍니다.", 13, SUB, false));

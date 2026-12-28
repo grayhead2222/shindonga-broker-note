@@ -69,6 +69,21 @@ public final class PopupManager {
         });
     }
 
+    static final String CARD_Y = "card_y";   // 카드 위치 (화면 높이 대비 0~0.85, 비어 있으면 기본값)
+
+    /** 저장된 카드 위치(px). 설정에서 고르거나 손가락으로 옮긴 위치를 기억 */
+    static int cardY(Context c, float def) {
+        float r = def;
+        try { String v = Store.get(c, CARD_Y); if (!v.isEmpty()) r = Float.parseFloat(v); } catch (Exception ignored) {}
+        r = Math.max(0f, Math.min(0.85f, r));
+        return (int) (c.getResources().getDisplayMetrics().heightPixels * r);
+    }
+
+    static void saveCardY(Context c, int px) {
+        float h = c.getResources().getDisplayMetrics().heightPixels;
+        if (h > 0) Store.put(c, CARD_Y, String.format(java.util.Locale.US, "%.3f", Math.max(0f, Math.min(0.85f, px / h))));
+    }
+
     static int dp(Context c, float v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics());
     }
@@ -224,7 +239,7 @@ public final class PopupManager {
         // 위쪽(삼성 전화 알림 배너)과 아래쪽(받기·거절 버튼)을 피해 화면 가운데쯤에 표시. 끌어서 옮길 수 있음
         lp.gravity = Gravity.TOP;
         lp.x = 0;
-        lp.y = (int) (c.getResources().getDisplayMetrics().heightPixels * 0.24);
+        lp.y = cardY(c, 0.24f);
         lp.horizontalMargin = 0.03f;
 
         // 위아래로 끌어서 옮길 수 있게
@@ -237,6 +252,7 @@ public final class PopupManager {
                         lp.y = Math.max(0, startLp + (int) (ev.getRawY() - startY));
                         try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
                         return true;
+                    case MotionEvent.ACTION_UP: saveCardY(c, lp.y); return false;   // 옮긴 위치 기억
                     default: return false;
                 }
             }
