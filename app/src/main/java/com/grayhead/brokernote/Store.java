@@ -120,4 +120,8 @@ public final class Store {
         while ((r = in.read(buf)) > 0) bo.write(buf, 0, r);
         return bo.toByteArray();
     }
+
+    static final String FULL_CALL = "full_call_screen";
+    /** 3번 경로: 삼성 전체 화면 전화를 유지하고 카드는 조금 늦게 (기본 켬) */
+    static boolean fullCallScreen(android.content.Context c) { return !"0".equals(get(c, FULL_CALL)); }
 }

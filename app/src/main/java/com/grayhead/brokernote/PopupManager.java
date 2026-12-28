@@ -87,6 +87,21 @@ public final class PopupManager {
         if (h > 0) Store.put(c, CARD_Y, String.format(java.util.Locale.US, "%.3f", Math.max(0f, Math.min(0.85f, px / h))));
     }
 
+    /** 3번(발신자 표시 앱) 경로: 앞으로 나와 있는 서비스를 켜 두고, 삼성 전체 화면 전화가 뜬 뒤 카드를 띄움 */
+    static void onIncomingDeferred(Context ctx, String rawNumber) {
+        final Context c = ctx.getApplicationContext();
+        final String n = Phonebook.normalize(rawNumber);
+        CallReceiver.ringing = true;
+        long now = System.currentTimeMillis();
+        if (n.equals(lastNumber) && now - lastAt < 15000) return;
+        JSONArray entries = Phonebook.lookup(c, n);
+        if (entries == null) { onIncoming(ctx, rawNumber); return; }   // 미등록 번호는 기존 경로(기록만)
+        if (!CallCardService.start(c, n)) { onIncoming(ctx, rawNumber); return; }   // 실패하면 바로 카드
+        lastNumber = n; lastAt = now;   // 이후 전화 상태 알림 경로에서 중복 표시 안 함
+        Store.put(c, "diag_last_incoming", new java.text.SimpleDateFormat("M/d HH:mm:ss", java.util.Locale.KOREA)
+                .format(new java.util.Date()) + "  " + formatPhone(n) + "\n→ 등록된 번호(3번 경로) · 전체 화면 전화 뒤 1.3초 후 카드");
+    }
+
     static int dp(Context c, float v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics());
     }
@@ -231,6 +246,7 @@ public final class PopupManager {
 
     static void show(Context c, String number, JSONArray entries) {
         dismiss();
+        diag(c, "위에표시=" + (canOverlay(c) ? "허용" : "막힘(" + overlayMode(c) + ")"));
         android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         final boolean locked = km != null && km.isKeyguardLocked();
         android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);

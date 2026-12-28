@@ -11,7 +11,10 @@ public class ScreeningService extends CallScreeningService {
         try {
             if (details.getCallDirection() == Call.Details.DIRECTION_INCOMING) {
                 Uri h = details.getHandle();
-                if (h != null) PopupManager.onIncoming(this, h.getSchemeSpecificPart());
+                if (h != null) {
+                    if (Store.fullCallScreen(this)) PopupManager.onIncomingDeferred(this, h.getSchemeSpecificPart());
+                    else PopupManager.onIncoming(this, h.getSchemeSpecificPart());
+                }
                 Store.put(this, "diag_screening", "발신자 표시 앱 경로로 감지됨");
             }
         } finally {

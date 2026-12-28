@@ -40,6 +40,7 @@ public class CallReceiver extends BroadcastReceiver {
                 && !TelephonyManager.EXTRA_STATE_IDLE.equals(lastState)) {
             CallNotify.cancel(context);   // 통화가 끝나면 수신 정보 알림 정리
             IncomingActivity.closeIfOpen();   // 카드 창도 닫기
+            CallCardService.stop(context);
             final PendingResult pr = goAsync();
             final Context c = context.getApplicationContext();
             new Thread(() -> {
