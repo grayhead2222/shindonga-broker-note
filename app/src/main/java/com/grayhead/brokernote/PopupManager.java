@@ -55,8 +55,9 @@ public final class PopupManager {
             JSONArray entries = Phonebook.lookup(c, n);
             String result;
             if (entries == null) result = "등록되지 않은 번호 (팝업 데이터 " + Phonebook.size(c) + "개 중 없음)";
-            else if (!canOverlay(c)) result = "등록된 번호 (권한 확인이 '꺼짐'으로 나와도 표시를 시도함)";
-            else result = "등록된 번호 → 팝업 표시";
+            else result = "등록된 번호 · 위에표시=" + (canOverlay(c) ? "허용" : "막힘(" + overlayMode(c) + ")")
+                    + " · 전체화면알림=" + (CallNotify.fullScreenAllowed(c) ? "허용" : "꺼짐")
+                    + " · 배터리=" + (batteryFree(c) ? "제한없음" : "최적화됨");
             Store.put(c, "diag_last_incoming", new java.text.SimpleDateFormat("M/d HH:mm:ss", java.util.Locale.KOREA)
                     .format(new java.util.Date()) + "  " + formatPhone(n) + "\n→ " + result);
             if (entries != null) show(c, n, entries);
@@ -156,6 +157,19 @@ public final class PopupManager {
         }
     }
 
+    static String overlayMode(Context c) {
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager) c.getSystemService(Context.APP_OPS_SERVICE);
+            int m = ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, android.os.Process.myUid(), c.getPackageName());
+            return m == 0 ? "allowed" : m == 1 ? "ignored" : m == 2 ? "errored" : m == 3 ? "default" : String.valueOf(m);
+        } catch (Exception e) { return "?"; }
+    }
+
+    static boolean batteryFree(Context c) {
+        android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName());
+    }
+
     private static boolean startIncomingActivity(Context c, String number, JSONArray entries) {
         try {
             android.content.Intent i = new android.content.Intent(c, IncomingActivity.class);
@@ -190,6 +204,11 @@ public final class PopupManager {
 
     static void showOverlayOnly(Context c, String number, JSONArray entries) {
         dismissOverlay();
+        if (!canOverlay(c)) {   // 뒤에서 권한이 막힌 상태면 시스템 오류만 나므로 전용 화면으로
+            diag(c, "위에표시 막힘 → 전용 화면 시도");
+            startIncomingActivity(c, number, entries);
+            return;
+        }
         LinearLayout card = buildCard(c, number, entries, PopupManager::dismiss, q -> openUi(c, q));
         WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(

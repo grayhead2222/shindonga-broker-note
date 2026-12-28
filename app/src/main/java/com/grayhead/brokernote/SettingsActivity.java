@@ -33,7 +33,7 @@ public class SettingsActivity extends Activity {
     private static final int REQ_PERMS = 11, REQ_ROLE = 12, REQ_AUDIO = 13, REQ_SMS = 14, REQ_NOTI = 15;
     private static final int INK = 0xFF1D2433, SUB = 0xFF6B7385, BRAND = 0xFF1F4E8C, OK = 0xFF1E9E63, WARN = 0xFFB42318;
 
-    private TextView syncStatus, overlayStatus, phoneStatus, roleStatus, audioStatus, smsStatus, notiStatus;
+    private TextView syncStatus, overlayStatus, phoneStatus, roleStatus, audioStatus, smsStatus, notiStatus, fullStatus, batteryStatus;
     private EditText appUrl, appKey;
 
     private int dp(float v) { return PopupManager.dp(this, v); }
@@ -179,6 +179,18 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        fullStatus = permRow(perms, "7. 전체 화면 알림 (잠금화면 카드)", "화면이 잠겨 있거나 꺼져 있을 때 수신 카드를 휴대폰이 직접 띄우게 합니다. 1번 권한이 뒤에서 막혀도 동작합니다", "허용하기", v -> {
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 34)
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+                else Toast.makeText(this, "이 휴대폰은 따로 허용할 필요가 없습니다", Toast.LENGTH_LONG).show();
+            } catch (Exception e) {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+            }
+        });
+        batteryStatus = permRow(perms, "8. 배터리 사용 '제한 없음'", "삼성이 앱을 '절전/잠자는 앱'으로 넣으면 뒤에서 팝업 권한이 막힙니다. 앱 정보 → 배터리 → '제한 없음'으로 바꿔 주세요", "앱 정보 열기", v ->
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+
         android.widget.Switch lockSw = new android.widget.Switch(this);
         lockSw.setText("잠금화면에서도 알림 내용(이름·동호수·계약) 보기");
         lockSw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -270,6 +282,8 @@ public class SettingsActivity extends Activity {
     private void refresh() {
         mark(overlayStatus, PopupManager.canOverlay(this));
         mark(notiStatus, CallNotify.enabled(this));
+        mark(fullStatus, CallNotify.fullScreenAllowed(this));
+        mark(batteryStatus, PopupManager.batteryFree(this));
         mark(phoneStatus, checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
         mark(audioStatus, checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED);

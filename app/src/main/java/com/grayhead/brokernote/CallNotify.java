@@ -33,6 +33,13 @@ final class CallNotify {
         if (nm.getNotificationChannel("incoming_info") != null) nm.deleteNotificationChannel("incoming_info");   // 예전 채널 정리
     }
 
+    /** 전체 화면 알림 허용 여부 (안드로이드 14부터 따로 허용 필요) */
+    static boolean fullScreenAllowed(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 34) return true;
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        return nm != null && nm.canUseFullScreenIntent();
+    }
+
     static boolean enabled(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null || !nm.areNotificationsEnabled()) return false;
@@ -72,6 +79,14 @@ final class CallNotify {
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
+        // 전체 화면 알림: 잠금·화면 꺼짐일 때 휴대폰이 직접 수신 카드(IncomingActivity)를 띄움.
+        // '다른 앱 위에 표시' 권한이 뒤에서 막혀도 동작하는 공식 경로
+        Intent fs = new Intent(c, IncomingActivity.class);
+        fs.putExtra("number", number);
+        fs.putExtra("entries", entries.toString());
+        fs.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent fsPi = PendingIntent.getActivity(c, 2, fs, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
         Notification pub = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_fg)
                 .setContentTitle("신동아부동산 등록 번호 전화")
@@ -101,6 +116,7 @@ final class CallNotify {
                 .setOnlyAlertOnce(false)
                 .setPublicVersion(pub)
                 .setContentIntent(pi)
+                .setFullScreenIntent(fsPi, true)
                 .setAutoCancel(true)
                 .setTimeoutAfter(10 * 60 * 1000)
                 .addAction(new Notification.Action.Builder(null, "중개노트에서 보기", pi).build())
