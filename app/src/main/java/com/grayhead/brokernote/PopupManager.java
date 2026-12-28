@@ -77,60 +77,51 @@ public final class PopupManager {
         return t;
     }
 
-    /** 수신 전화 카드 (화면 위 팝업과 잠금화면용 화면에서 같이 씀) */
+    /** 수신 전화 카드 (화면 위 팝업과 잠금화면용 화면에서 같이 씀) — 테마에 맞는 색, 읽기 편한 크기 */
     static LinearLayout buildCard(Context c, String number, JSONArray entries, Runnable onClose,
                                   java.util.function.Consumer<String> onOpen) {
-        final int ink = 0xFF1D2433, sub = 0xFF5B6476, brand = 0xFF1F4E8C;
-        LinearLayout card = new LinearLayout(c);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 12));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFFFFFFFF);
-        bg.setCornerRadius(dp(c, 18));
-        bg.setStroke(dp(c, 2), brand);
-        card.setBackground(bg);
-        card.setElevation(dp(c, 12));
+        LinearLayout card = Ui.card(c);
+        card.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 10));
 
         LinearLayout head = new LinearLayout(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView tag = text(c, "신동아부동산", 12, 0xFFFFFFFF, true);
-        GradientDrawable tb = new GradientDrawable();
-        tb.setColor(brand); tb.setCornerRadius(dp(c, 8));
-        tag.setBackground(tb);
-        tag.setPadding(dp(c, 8), dp(c, 3), dp(c, 8), dp(c, 3));
-        head.addView(tag);
-        TextView num = text(c, "  " + formatPhone(number), 13, sub, false);
+        head.addView(Ui.tag(c, "신동아부동산"));
+        TextView num = text(c, "  " + formatPhone(number), 12, Ui.SUB, false);
         head.addView(num, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView close = text(c, "✕", 20, sub, false);
+        TextView close = text(c, "✕", 18, Ui.SUB, false);
         close.setPadding(dp(c, 10), 0, dp(c, 2), 0);
         close.setOnClickListener(v -> onClose.run());
         head.addView(close);
         card.addView(head);
 
         String firstUnit = "";
-        String firstName = "";
         for (int i = 0; i < entries.length(); i++) {
             JSONObject e = entries.optJSONObject(i);
             if (e == null) continue;
             String unit = e.optString("unit");
             if (firstUnit.isEmpty() && !unit.isEmpty()) firstUnit = unit;
-            if (firstName.isEmpty()) firstName = e.optString("name");
 
             LinearLayout box = new LinearLayout(c);
             box.setOrientation(LinearLayout.VERTICAL);
-            box.setPadding(0, dp(c, i == 0 ? 10 : 8), 0, 0);
+            box.setPadding(0, dp(c, i == 0 ? 8 : 6), 0, 0);
             String where = unit.isEmpty() ? "" : unit.replace("-", "동 ") + "호";
             String nm = e.optString("name");
-            String title = (nm.isEmpty() ? e.optString("role") : nm + "  ·  " + e.optString("role"))
-                    + (where.isEmpty() ? "" : "  ·  " + where)
+            String title = (nm.isEmpty() ? e.optString("role") : nm + " · " + e.optString("role"))
+                    + (where.isEmpty() ? "" : " · " + where)
                     + (e.optString("py").isEmpty() ? "" : " (" + e.optString("py") + ")");
-            box.addView(text(c, title, i == 0 ? 18 : 15, ink, true));
-            if (!e.optString("line").isEmpty()) box.addView(text(c, e.optString("line"), 14, sub, false));
+            TextView t = text(c, title, i == 0 ? 16 : 14, Ui.INK, true);
+            box.addView(t);
+            if (!e.optString("line").isEmpty()) {
+                TextView ln = text(c, e.optString("line"), 13, Ui.SUB, false);
+                ln.setMaxLines(2);
+                box.addView(ln);
+            }
             JSONArray logs = e.optJSONArray("logs");
             if (logs != null) {
                 for (int j = 0; j < logs.length() && j < 2; j++) {
-                    TextView lg = text(c, "• " + logs.optString(j), 13, ink, false);
-                    lg.setMaxLines(2);
+                    TextView lg = text(c, "• " + logs.optString(j), 12.5f, Ui.INK, false);
+                    lg.setMaxLines(1);
+                    lg.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     box.addView(lg);
                 }
             }
@@ -140,23 +131,15 @@ public final class PopupManager {
 
         LinearLayout btns = new LinearLayout(c);
         btns.setPadding(0, dp(c, 10), 0, 0);
-        Button open = new Button(c);
-        open.setText("중개노트에서 보기");
-        open.setAllCaps(false);
         final String fUnit = firstUnit;
-        open.setOnClickListener(v -> {
+        btns.addView(Ui.button(c, "중개노트에서 보기", v -> {
             String q = fUnit.isEmpty() ? "q=" + number : "unit=" + fUnit;
             onClose.run();
             onOpen.accept(q);
-        });
-        btns.addView(open, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button later = new Button(c);
-        later.setText("닫기");
-        later.setAllCaps(false);
-        later.setOnClickListener(v -> onClose.run());
-        btns.addView(later);
+        }, true), Ui.gap(c, 1f));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, dp(c, 40));
+        btns.addView(Ui.button(c, "닫기", v -> onClose.run()), cl);
         card.addView(btns);
-
         return card;
     }
 
@@ -192,9 +175,14 @@ public final class PopupManager {
         diag(c, CallNotify.show(c, number, entries) ? "알림 표시" : "알림 꺼짐(설정 4번)");
 
         // 화면이 잠겨 있으면 화면 위 팝업이 잠금화면 뒤에 가려지므로, 잠금화면 위에 뜨는 화면으로 띄움
+        // 삼성 전화가 전체 화면으로 뜨는 경우(잠금 상태, 또는 화면이 꺼져 있다 켜진 경우)에는
+        // 화면 위 팝업이 전화 화면에 가려지므로 전화 화면 위에 뜨는 작은 창으로 띄움
         android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
-        if (km != null && km.isKeyguardLocked()) {
-            if (startIncomingActivity(c, number, entries)) { diag(c, "잠금화면 위에 표시"); return; }
+        android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        boolean locked = km != null && km.isKeyguardLocked();
+        boolean screenWasOff = (pm != null && !pm.isInteractive()) || CallReceiver.screenWasOff();
+        if (locked || screenWasOff) {
+            if (startIncomingActivity(c, number, entries)) { diag(c, locked ? "잠금화면 위에 표시" : "전체화면 전화 위에 표시"); return; }
         }
 
         showOverlayOnly(c, number, entries);
@@ -213,7 +201,7 @@ public final class PopupManager {
         // 위쪽(삼성 전화 알림 배너)과 아래쪽(받기·거절 버튼)을 피해 화면 가운데쯤에 표시. 끌어서 옮길 수 있음
         lp.gravity = Gravity.TOP;
         lp.x = 0;
-        lp.y = (int) (c.getResources().getDisplayMetrics().heightPixels * 0.30);
+        lp.y = (int) (c.getResources().getDisplayMetrics().heightPixels * 0.24);
         lp.horizontalMargin = 0.03f;
 
         // 위아래로 끌어서 옮길 수 있게

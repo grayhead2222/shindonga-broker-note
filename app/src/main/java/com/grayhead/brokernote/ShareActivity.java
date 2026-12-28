@@ -38,6 +38,7 @@ public class ShareActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Ui.useLight();
         getWindow().setStatusBarColor(Ui.BRAND);
         Intent in = getIntent();
         String shared = in == null ? null : in.getStringExtra(Intent.EXTRA_TEXT);

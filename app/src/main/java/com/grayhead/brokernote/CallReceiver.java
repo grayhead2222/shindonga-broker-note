@@ -7,6 +7,12 @@ import android.telephony.TelephonyManager;
 
 /** 전화가 울릴 때 → 정보 팝업, 통화가 끝났을 때 → 통화 종료 카드 */
 public class CallReceiver extends BroadcastReceiver {
+    static volatile boolean screenOffAtRing = false;
+    static volatile long ringAt = 0;
+
+    /** 이번 전화가 울리기 시작할 때 화면이 꺼져 있었나 */
+    static boolean screenWasOff() { return screenOffAtRing && System.currentTimeMillis() - ringAt < 90_000; }
+
     @Override
     @SuppressWarnings("deprecation")
     public void onReceive(Context context, Intent intent) {
@@ -17,6 +23,12 @@ public class CallReceiver extends BroadcastReceiver {
         if (lastState.isEmpty()) lastState = TelephonyManager.EXTRA_STATE_IDLE;
 
         if (TelephonyManager.EXTRA_STATE_RINGING.equals(state)) {
+            if (!TelephonyManager.EXTRA_STATE_RINGING.equals(lastState)) {
+                // 울리기 시작한 순간 화면이 꺼져 있었는지 기억 (꺼져 있었으면 삼성 전화가 전체 화면으로 뜸)
+                android.os.PowerManager pm = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                screenOffAtRing = pm != null && !pm.isInteractive();
+                ringAt = System.currentTimeMillis();
+            }
             String number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
             if (number != null && !number.isEmpty()) PopupManager.onIncoming(context, number);   // 번호 없는 첫 알림은 무시
         } else if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(state)) {

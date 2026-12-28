@@ -29,7 +29,17 @@ public class IncomingActivity extends Activity {
         super.onCreate(state);
         setShowWhenLocked(true);
         setTurnScreenOn(true);
-        getWindow().setBackgroundDrawable(new ColorDrawable(0x66000000));
+        // 화면 전체를 덮지 않는 작은 창: 위쪽 발신자 정보와 아래쪽 받기·거절 버튼은 그대로 보이고 눌림
+        android.view.Window w = getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        w.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+        final android.view.WindowManager.LayoutParams wl = w.getAttributes();
+        wl.gravity = Gravity.TOP;
+        wl.y = (int) (getResources().getDisplayMetrics().heightPixels * 0.44);   // 발신자 이름(위)과 받기 버튼(아래) 사이
+        w.setAttributes(wl);
         current = this;
 
         String number = getIntent().getStringExtra("number");
@@ -38,7 +48,6 @@ public class IncomingActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.TRANSPARENT);
-        root.setOnClickListener(v -> finish());
         LinearLayout card = PopupManager.buildCard(this, number == null ? "" : number, entries, this::finish, q -> {
             KeyguardManager km = getSystemService(KeyguardManager.class);
             if (km != null && km.isKeyguardLocked()) {
@@ -48,8 +57,22 @@ public class IncomingActivity extends Activity {
             } else PopupManager.openUi(getApplicationContext(), q);
         });
         card.setClickable(true);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL);
-        int m = Ui.dp(this, 14);
+        // 위아래로 끌어서 옮길 수 있게
+        card.setOnTouchListener(new android.view.View.OnTouchListener() {
+            float sy; int y0;
+            @Override public boolean onTouch(android.view.View v, android.view.MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN: sy = ev.getRawY(); y0 = wl.y; return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        wl.y = Math.max(0, y0 + (int) (ev.getRawY() - sy));
+                        getWindow().setAttributes(wl);
+                        return true;
+                    default: return false;
+                }
+            }
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
+        int m = Ui.dp(this, 12);
         lp.setMargins(m, 0, m, 0);
         root.addView(card, lp);
         setContentView(root);

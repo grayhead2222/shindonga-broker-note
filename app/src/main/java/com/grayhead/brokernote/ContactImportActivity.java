@@ -53,6 +53,7 @@ public class ContactImportActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Ui.useLight();
         getWindow().setStatusBarColor(Ui.BRAND);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(0xFFF4F5F7);

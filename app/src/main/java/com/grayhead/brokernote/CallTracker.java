@@ -71,7 +71,7 @@ final class CallTracker {
         top.addView(Ui.tag(c, "통화 종료"));
         top.addView(Ui.text(c, "  " + PopupManager.formatPhone(number), 13, Ui.SUB, false));
         card.addView(top);
-        TextView title = Ui.text(c, who.title(), 17, Ui.INK, true);
+        TextView title = Ui.text(c, who.title(), 16, Ui.INK, true);
         title.setPadding(0, Ui.dp(c, 8), 0, 0);
         card.addView(title);
         card.addView(Ui.text(c, head.replace("[", "").replace("]", "") + " · " + when.substring(5), 13, Ui.SUB, false));
@@ -111,8 +111,8 @@ final class CallTracker {
             Overlay.close(card);
             if (summarizing[0]) Overlay.toast(c, "녹음 요약이 끝나면 이 기록에 자동으로 더해집니다");
         };
-        btns.addView(Ui.button(c, "저장", v -> saveNow.run()), new LinearLayout.LayoutParams(0, -2, 1f));
-        btns.addView(Ui.button(c, "닫기", v -> saveNow.run()));
+        btns.addView(Ui.button(c, "저장", v -> saveNow.run(), true), Ui.gap(c, 1f));
+        btns.addView(Ui.button(c, "닫기", v -> saveNow.run()), new LinearLayout.LayoutParams(-2, Ui.dp(c, 40)));
 
         // 5분 동안 아무것도 안 하면 지금 내용으로 기록하고 닫음
         Overlay.postDelayed(() -> {
