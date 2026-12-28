@@ -9,6 +9,7 @@ import android.telephony.TelephonyManager;
 public class CallReceiver extends BroadcastReceiver {
     static volatile boolean screenOffAtRing = false;
     static volatile long ringAt = 0;
+    static volatile boolean ringing = false;   // 지금 울리는 중인지 (카드에 받기·거절 버튼 표시용)
 
     /** 이번 전화가 울리기 시작할 때 화면이 꺼져 있었나 */
     static boolean screenWasOff() { return screenOffAtRing && System.currentTimeMillis() - ringAt < 90_000; }
@@ -22,6 +23,7 @@ public class CallReceiver extends BroadcastReceiver {
         String lastState = Store.get(context, "call_last_state");
         if (lastState.isEmpty()) lastState = TelephonyManager.EXTRA_STATE_IDLE;
 
+        ringing = TelephonyManager.EXTRA_STATE_RINGING.equals(state);
         if (TelephonyManager.EXTRA_STATE_RINGING.equals(state)) {
             if (!TelephonyManager.EXTRA_STATE_RINGING.equals(lastState)) {
                 // 울리기 시작한 순간 화면이 꺼져 있었는지 기억 (꺼져 있었으면 삼성 전화가 전체 화면으로 뜸)

@@ -39,9 +39,10 @@ public final class PopupManager {
             if (n == null || n.isEmpty() || System.currentTimeMillis() - lastAt > 3 * 60 * 1000) return;
             JSONArray entries = Phonebook.lookup(c, n);
             if (entries == null) return;
-            if (canOverlay(c) && startIncomingActivity(c, n, entries)) diag(c, "통화 중 카드 창 표시");
-            else if (canOverlay(c)) { showOverlayOnly(c, n, entries); diag(c, "통화 중 카드 표시"); }
-            else {
+            if (canOverlay(c) && startIncomingActivity(c, n, entries)) {
+                diag(c, "통화 중 카드 창 시도");
+                MAIN.postDelayed(() -> { if (!IncomingActivity.isOpen()) { CallNotify.show(c, n, entries); diag(c, "통화 중 알림 배너"); } }, 1500);
+            } else {
                 // 위에표시가 막혀 있으면: 알림을 새로 올려 통화 화면 위쪽에 배너로 다시 내려오게 함
                 CallNotify.show(c, n, entries);
                 diag(c, "통화 중 알림 배너 다시 표시");
@@ -53,6 +54,7 @@ public final class PopupManager {
     static void onIncoming(Context ctx, String rawNumber) {
         final Context c = ctx.getApplicationContext();
         final String n = Phonebook.normalize(rawNumber);
+        CallReceiver.ringing = true;   // 수신 중 (통화 선별 경로가 먼저 와도 받기 버튼이 보이게)
         MAIN.post(() -> {
             long now = System.currentTimeMillis();
             if (n.equals(lastNumber) && now - lastAt < 15000) return;
@@ -150,8 +152,30 @@ public final class PopupManager {
             if (i >= 2) break;
         }
 
+        // 울리는 중이면 카드에서 바로 받기·거절 (카드를 닫지 않아도 됨)
+        if (CallReceiver.ringing && c.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            LinearLayout call = new LinearLayout(c);
+            call.setPadding(0, dp(c, 10), 0, 0);
+            Button ans = Ui.button(c, "📞 받기", v -> {
+                try { c.getSystemService(android.telecom.TelecomManager.class).acceptRingingCall(); }
+                catch (Exception e) { Toast.makeText(c, "받기 실패: 전화 화면에서 받아 주세요", Toast.LENGTH_SHORT).show(); }
+                onClose.run();
+            }, true);
+            ((GradientDrawable) ans.getBackground()).setColor(0xFF2E9D5B);
+            call.addView(ans, Ui.gap(c, 1f));
+            Button rej = Ui.button(c, "거절", v -> {
+                boolean ok = false;
+                try { ok = c.getSystemService(android.telecom.TelecomManager.class).endCall(); } catch (Exception ignored) {}
+                if (!ok) Toast.makeText(c, "전화 화면에서 거절해 주세요", Toast.LENGTH_SHORT).show();
+                onClose.run();
+            }, true);
+            ((GradientDrawable) rej.getBackground()).setColor(0xFFC0392B);
+            call.addView(rej, new LinearLayout.LayoutParams(0, dp(c, 40), 1f));
+            card.addView(call);
+        }
+
         LinearLayout btns = new LinearLayout(c);
-        btns.setPadding(0, dp(c, 10), 0, 0);
+        btns.setPadding(0, dp(c, 8), 0, 0);
         final String fUnit = firstUnit;
         btns.addView(Ui.button(c, "중개노트에서 보기", v -> {
             String q = fUnit.isEmpty() ? "q=" + number : "unit=" + fUnit;
@@ -205,15 +229,17 @@ public final class PopupManager {
     }
 
     static void show(Context c, String number, JSONArray entries) {
-        dismiss();   // 권한 확인 결과와 상관없이 일단 표시를 시도
-        diag(c, CallNotify.show(c, number, entries) ? "알림 표시" : "알림 꺼짐(설정 4번)");
-
-        // 삼성 전화 팝업은 떠 있는 동안 다른 앱의 '화면 위 팝업'을 숨김 → 숨김 대상이 아닌 작은 카드 창으로 띄움
-        // (잠금·화면 꺼짐·사용 중 모두 같은 방식. 창이 막히면 화면 위 팝업으로)
+        dismiss();
+        // 카드 창을 먼저 띄우고, 1.5초 안에 안 뜨면 그때만 위쪽 알림(+잠금화면용 전체 화면 알림)으로 대신함
         android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
-        boolean locked = km != null && km.isKeyguardLocked();
-        if (startIncomingActivity(c, number, entries)) { diag(c, locked ? "잠금화면 위 카드 창" : "카드 창 표시"); return; }
-        showOverlayOnly(c, number, entries);
+        final boolean locked = km != null && km.isKeyguardLocked();
+        boolean started = startIncomingActivity(c, number, entries);
+        if (started) diag(c, locked ? "잠금화면 위 카드 창 시도" : "카드 창 시도");
+        MAIN.postDelayed(() -> {
+            if (IncomingActivity.isOpen()) { diag(c, "카드 창 표시됨"); return; }
+            diag(c, CallNotify.show(c, number, entries) ? "카드 창 안 뜸 → 알림 표시" : "알림 꺼짐(설정 4번)");
+            if (!locked && canOverlay(c)) showOverlayOnly(c, number, entries);
+        }, 1500);
     }
 
     static void showOverlayOnly(Context c, String number, JSONArray entries) {

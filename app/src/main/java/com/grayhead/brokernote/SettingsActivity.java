@@ -176,8 +176,8 @@ public class SettingsActivity extends Activity {
         perms.addView(tv("기본 전화앱은 그대로 쓰고, 등록된 번호로 전화가 오면 화면 위에 카드가 뜹니다. 2번(또는 3번)과 4번 알림을 켜 주세요. 1번 팝업은 삼성 전화 화면에 가려질 수 있어 4번 알림으로도 함께 보여줍니다.", 13, SUB, false));
         overlayStatus = permRow(perms, "1. 다른 앱 위에 표시", "전화 화면 위에 카드를 띄우는 권한", "설정 열기", v ->
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
-        phoneStatus = permRow(perms, "2. 전화 상태 · 통화 기록", "연락처에 저장된 번호를 포함해 모든 수신 전화 번호를 확인합니다 (번호 확인에만 사용)", "권한 요청", v ->
-                requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG}, REQ_PERMS));
+        phoneStatus = permRow(perms, "2. 전화 상태 · 통화 기록 · 전화 받기", "수신 번호 확인과, 카드의 [받기]·[거절] 버튼에 씁니다 (번호 확인·받기에만 사용)", "권한 요청", v ->
+                requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.ANSWER_PHONE_CALLS}, REQ_PERMS));
         roleStatus = permRow(perms, "3. 발신자 표시 및 스팸 앱", "이 앱을 발신자 표시 앱으로 지정합니다. 전화는 막지 않습니다. 삼성 기본 '스팸 차단' 표시 대신 이 앱이 쓰입니다", "지정하기", v -> {
             RoleManager rm = getSystemService(RoleManager.class);
             if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
@@ -304,7 +304,8 @@ public class SettingsActivity extends Activity {
         mark(fullStatus, CallNotify.fullScreenAllowed(this));
         mark(batteryStatus, PopupManager.batteryFree(this));
         mark(phoneStatus, checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-                && checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
+                && checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED);
         mark(audioStatus, checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED);
         if (!"nosms".equals(BuildConfig.FLAVOR)) mark(smsStatus, checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED);
