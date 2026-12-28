@@ -115,7 +115,7 @@ final class CallNotify {
                 .setShowWhen(true)
                 .setOnlyAlertOnce(false)
                 .setPublicVersion(pub)
-                .setContentIntent(pi)
+                .setContentIntent(fsPi)            // 알림을 누르면 통화 화면 위에 작은 카드 창 (직접 누른 창은 삼성이 막지 않음)
                 .setFullScreenIntent(fsPi, true)
                 .setAutoCancel(true)
                 .setTimeoutAfter(10 * 60 * 1000)
