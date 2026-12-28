@@ -17,6 +17,7 @@ import org.json.JSONArray;
 public class IncomingActivity extends Activity {
 
     private static IncomingActivity current;
+    static volatile boolean lockedView = false;   // 잠금화면 보기 전용 카드인지 (버튼 숨김)
     private final Handler h = new Handler(Looper.getMainLooper());
 
     static boolean isOpen() { return current != null; }
@@ -35,9 +36,12 @@ public class IncomingActivity extends Activity {
         android.view.Window w = getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        KeyguardManager kg = getSystemService(KeyguardManager.class);
+        lockedView = kg != null && kg.isKeyguardLocked();
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);   // 카드 바깥을 누르면 알 수 있게
+                | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        // 잠금화면: 카드는 보기 전용. 터치가 카드를 통과해 삼성 전화 화면이 그대로 눌림 (받기·거절은 평소처럼)
+        if (lockedView) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         w.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
         final android.view.WindowManager.LayoutParams wl = w.getAttributes();
         wl.gravity = Gravity.TOP;
@@ -80,6 +84,8 @@ public class IncomingActivity extends Activity {
         lp.setMargins(m, 0, m, 0);
         root.addView(card, lp);
         setContentView(root);
+        w.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+        w.setAttributes(wl);
         h.postDelayed(this::finish, 90_000);
     }
 
@@ -87,17 +93,6 @@ public class IncomingActivity extends Activity {
     protected void onResume() {
         super.onResume();
         CallNotify.cancel(this);   // 카드가 떴으면 위쪽 알림은 필요 없음
-    }
-
-    /** 잠금화면에서 카드 바깥(받기·거절 버튼 쪽)을 누르면 카드를 닫아 전화 화면이 바로 눌리게 */
-    @Override
-    public boolean onTouchEvent(android.view.MotionEvent ev) {
-        if (ev.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE) {
-            KeyguardManager km = getSystemService(KeyguardManager.class);
-            if (km != null && km.isKeyguardLocked()) finish();
-            return true;
-        }
-        return super.onTouchEvent(ev);
     }
 
     @Override

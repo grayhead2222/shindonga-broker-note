@@ -103,6 +103,7 @@ public final class PopupManager {
     /** 수신 전화 카드 (화면 위 팝업과 잠금화면용 화면에서 같이 씀) — 테마에 맞는 색, 읽기 편한 크기 */
     static LinearLayout buildCard(Context c, String number, JSONArray entries, Runnable onClose,
                                   java.util.function.Consumer<String> onOpen) {
+        final boolean viewOnly = c instanceof IncomingActivity && IncomingActivity.lockedView;   // 잠금화면: 보기 전용
         LinearLayout card = Ui.card(c);
         card.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 10));
 
@@ -114,7 +115,7 @@ public final class PopupManager {
         TextView close = text(c, "✕", 18, Ui.SUB, false);
         close.setPadding(dp(c, 10), 0, dp(c, 2), 0);
         close.setOnClickListener(v -> onClose.run());
-        head.addView(close);
+        if (!viewOnly) head.addView(close);
         card.addView(head);
 
         String firstUnit = "";
@@ -153,7 +154,7 @@ public final class PopupManager {
         }
 
         // 울리는 중이면 카드에서 바로 받기·거절 (카드를 닫지 않아도 됨)
-        if (CallReceiver.ringing && c.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (!viewOnly && CallReceiver.ringing && c.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             LinearLayout call = new LinearLayout(c);
             call.setPadding(0, dp(c, 10), 0, 0);
             Button ans = Ui.button(c, "📞 받기", v -> {
@@ -184,7 +185,7 @@ public final class PopupManager {
         }, true), Ui.gap(c, 1f));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, dp(c, 40));
         btns.addView(Ui.button(c, "닫기", v -> onClose.run()), cl);
-        card.addView(btns);
+        if (!viewOnly) card.addView(btns);
         return card;
     }
 
