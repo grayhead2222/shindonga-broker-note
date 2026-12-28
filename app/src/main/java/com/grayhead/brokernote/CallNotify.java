@@ -100,15 +100,21 @@ final class CallNotify {
         rv.setTextViewText(R.id.n_logs, logsText.toString());
         rv.setViewVisibility(R.id.n_logs, logsText.length() == 0 ? android.view.View.GONE : android.view.View.VISIBLE);
 
+        // 접힌 상태·배너용 짧은 모양 (펼치지 않아도 핵심이 보이게)
+        android.widget.RemoteViews sm = new android.widget.RemoteViews(c.getPackageName(), R.layout.noti_caller_small);
+        sm.setTextViewText(R.id.s_title, title.isEmpty() ? PopupManager.formatPhone(number) : title);
+        String smLine = !text.isEmpty() ? text : (logsText.length() > 0 ? logsText.toString().split("\n")[0] : PopupManager.formatPhone(number));
+        sm.setTextViewText(R.id.s_line, smLine);
+
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_fg)
                 .setColor(Ui.BRAND)
                 .setContentTitle(title.isEmpty() ? PopupManager.formatPhone(number) : title)
                 .setContentText(text.isEmpty() ? PopupManager.formatPhone(number) : text)
                 .setStyle(new Notification.DecoratedCustomViewStyle())   // 큰 글씨 전용 모양
-                .setCustomContentView(rv)
+                .setCustomContentView(sm)
                 .setCustomBigContentView(rv)
-                .setCustomHeadsUpContentView(rv)
+                .setCustomHeadsUpContentView(sm)
                 .setSubText(PopupManager.formatPhone(number))
                 .setCategory(Notification.CATEGORY_STATUS)
                 .setVisibility("0".equals(Store.get(c, LOCK_DETAIL)) ? Notification.VISIBILITY_PRIVATE : Notification.VISIBILITY_PUBLIC)
