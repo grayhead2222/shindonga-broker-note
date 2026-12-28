@@ -219,14 +219,14 @@ public class SettingsActivity extends Activity {
         lockSw.setOnCheckedChangeListener((b, on) -> Store.put(this, CallNotify.LOCK_DETAIL, on ? "1" : "0"));
         perms.addView(lockSw);
         android.widget.Switch fullSw = new android.widget.Switch(this);
-        fullSw.setText("삼성 전화는 전체 화면으로, 카드는 그 위에 조금 늦게 (3번 지정 시)");
+        fullSw.setText("잠금·화면 꺼짐일 때 삼성 전화는 전체 화면으로 (3번 지정 시)");
         fullSw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         fullSw.setTextColor(INK);
         fullSw.setPadding(0, dp(6), 0, dp(4));
         fullSw.setChecked(Store.fullCallScreen(this));
         fullSw.setOnCheckedChangeListener((b, on) -> Store.put(this, Store.FULL_CALL, on ? "1" : "0"));
         perms.addView(fullSw);
-        perms.addView(tv("끄면 카드가 바로 뜨는 대신 삼성 전화가 작은 팝업으로 뜹니다.", 12, SUB, false));
+        perms.addView(tv("휴대폰 사용 중에는 카드를 바로 띄워야 해서 삼성 전화가 팝업으로 뜹니다. 업데이트 후에는 3번·7번이 켜져 있는지 확인해 주세요.", 12, SUB, false));
         perms.addView(tv("끄면 잠금화면에는 '등록 번호 전화'만 보이고, 잠금을 풀어야 내용이 보입니다.", 12, SUB, false));
 
         // 상담기록 자동 연동
