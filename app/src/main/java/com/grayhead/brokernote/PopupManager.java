@@ -231,16 +231,21 @@ public final class PopupManager {
 
     static void show(Context c, String number, JSONArray entries) {
         dismiss();
-        // 카드 창을 먼저 띄우고, 1.5초 안에 안 뜨면 그때만 위쪽 알림(+잠금화면용 전체 화면 알림)으로 대신함
         android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
         final boolean locked = km != null && km.isKeyguardLocked();
-        boolean started = startIncomingActivity(c, number, entries);
-        if (started) diag(c, locked ? "잠금화면 위 카드 창 시도" : "카드 창 시도");
+        if (locked) {
+            // 잠금화면: 알림(전체 화면 알림)을 바로 올려야 휴대폰이 카드를 띄워 줌. 카드가 뜨면 알림은 지움
+            diag(c, CallNotify.show(c, number, entries) ? "잠금화면 알림+카드" : "알림 꺼짐(설정 4번)");
+            if (canOverlay(c)) startIncomingActivity(c, number, entries);
+            return;
+        }
+        // 사용 중: 카드 창을 먼저, 1.5초 안에 안 뜨면 알림으로
+        boolean started = canOverlay(c) && startIncomingActivity(c, number, entries);
+        if (started) diag(c, "카드 창 시도");
         MAIN.postDelayed(() -> {
             if (IncomingActivity.isOpen()) { diag(c, "카드 창 표시됨"); return; }
             diag(c, CallNotify.show(c, number, entries) ? "카드 창 안 뜸 → 알림 표시" : "알림 꺼짐(설정 4번)");
-            if (!locked && canOverlay(c)) showOverlayOnly(c, number, entries);
-        }, 1500);
+        }, started ? 1500 : 0);
     }
 
     static void showOverlayOnly(Context c, String number, JSONArray entries) {
