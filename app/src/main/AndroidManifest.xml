@@ -44,6 +44,8 @@
         <activity
             android:name=".IncomingActivity"
             android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
             android:excludeFromRecents="true"
             android:taskAffinity="com.grayhead.brokernote.incoming"
             android:launchMode="singleTask"
