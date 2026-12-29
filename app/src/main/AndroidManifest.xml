@@ -48,7 +48,7 @@
             android:taskAffinity="com.grayhead.brokernote.incoming"
             android:launchMode="singleTask"
             android:noHistory="true"
-            android:theme="@style/CardWindow" />
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
             android:name=".ContactImportActivity"

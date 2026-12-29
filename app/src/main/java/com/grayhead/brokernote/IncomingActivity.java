@@ -84,8 +84,6 @@ public class IncomingActivity extends Activity {
         lp.setMargins(m, 0, m, 0);
         root.addView(card, lp);
         setContentView(root);
-        w.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
-        w.setAttributes(wl);
         h.postDelayed(this::finish, 90_000);   // 받거나 끊으면 그때 닫힘 (안전장치 90초)
     }
 
