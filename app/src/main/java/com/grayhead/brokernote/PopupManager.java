@@ -168,31 +168,6 @@ public final class PopupManager {
             if (i >= 2) break;
         }
 
-        // 울리는 중이면 카드에서 바로 받기·거절 (카드를 닫지 않아도 됨)
-        if (CallReceiver.ringing && c.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            LinearLayout call = new LinearLayout(c);
-            call.setPadding(0, dp(c, 10), 0, 0);
-            Button ans = Ui.button(c, "📞 받기", v -> {
-                try { c.getSystemService(android.telecom.TelecomManager.class).acceptRingingCall(); }
-                catch (Exception e) { Toast.makeText(c, "받기 실패: 전화 화면에서 받아 주세요", Toast.LENGTH_SHORT).show(); }
-                onClose.run();
-            }, true);
-            ((GradientDrawable) ans.getBackground()).setColor(0xFF2E9D5B);
-            LinearLayout.LayoutParams alp = Ui.gap(c, 1f);
-            if (viewOnly) { alp.height = dp(c, 52); ans.setTextSize(17); }
-            call.addView(ans, alp);
-            Button rej = Ui.button(c, "거절", v -> {
-                boolean ok = false;
-                try { ok = c.getSystemService(android.telecom.TelecomManager.class).endCall(); } catch (Exception ignored) {}
-                if (!ok) Toast.makeText(c, "전화 화면에서 거절해 주세요", Toast.LENGTH_SHORT).show();
-                onClose.run();
-            }, true);
-            ((GradientDrawable) rej.getBackground()).setColor(0xFFC0392B);
-            if (viewOnly) rej.setTextSize(17);
-            call.addView(rej, new LinearLayout.LayoutParams(0, dp(c, viewOnly ? 52 : 40), 1f));
-            card.addView(call);
-        }
-
         LinearLayout btns = new LinearLayout(c);
         btns.setPadding(0, dp(c, 8), 0, 0);
         final String fUnit = firstUnit;
