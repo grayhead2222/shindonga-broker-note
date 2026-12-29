@@ -130,7 +130,7 @@ public final class PopupManager {
         TextView close = text(c, "✕", 18, Ui.SUB, false);
         close.setPadding(dp(c, 10), 0, dp(c, 2), 0);
         close.setOnClickListener(v -> onClose.run());
-        if (!viewOnly) head.addView(close);
+        head.addView(close);
         card.addView(head);
 
         String firstUnit = "";
@@ -200,7 +200,7 @@ public final class PopupManager {
         }, true), Ui.gap(c, 1f));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, dp(c, 40));
         btns.addView(Ui.button(c, "닫기", v -> onClose.run()), cl);
-        if (!viewOnly) card.addView(btns);
+        card.addView(btns);
         return card;
     }
 

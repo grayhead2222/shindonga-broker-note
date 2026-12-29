@@ -41,9 +41,7 @@ public class IncomingActivity extends Activity {
         lockedView = (kg != null && kg.isKeyguardLocked()) || CallReceiver.screenWasOff();
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-        // 잠금화면: 카드가 떠 있으면 삼성 전화 화면이 눌리지 않으므로
-        // 화면 어디든 누르면(카드 포함) 카드를 바로 닫고, 손대지 않아도 6초 뒤 자동으로 닫음
-        if (lockedView) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+        // 카드는 떠 있는 채로 두고, 카드 바깥 터치는 삼성 전화 화면이 그대로 받음 (받기·거절은 전화 화면에서)
         w.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
         final android.view.WindowManager.LayoutParams wl = w.getAttributes();
         wl.gravity = Gravity.TOP;
@@ -67,7 +65,7 @@ public class IncomingActivity extends Activity {
         });
         card.setClickable(true);
         // 위아래로 끌어서 옮길 수 있게
-        if (!lockedView) card.setOnTouchListener(new android.view.View.OnTouchListener() {
+        card.setOnTouchListener(new android.view.View.OnTouchListener() {
             float sy; int y0;
             @Override public boolean onTouch(android.view.View v, android.view.MotionEvent ev) {
                 switch (ev.getActionMasked()) {
@@ -88,21 +86,13 @@ public class IncomingActivity extends Activity {
         setContentView(root);
         w.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
         w.setAttributes(wl);
-        h.postDelayed(this::finish, lockedView && CallReceiver.ringing ? 6_000 : 90_000);
-        if (lockedView) root.setOnClickListener(v -> finish());
-        if (lockedView) card.setOnClickListener(v -> finish());
+        h.postDelayed(this::finish, 90_000);   // 받거나 끊으면 그때 닫힘 (안전장치 90초)
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         CallNotify.cancel(this);   // 카드가 떴으면 위쪽 알림은 필요 없음
-    }
-
-    @Override
-    public boolean onTouchEvent(android.view.MotionEvent ev) {
-        if (lockedView && ev.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE) { finish(); return true; }
-        return super.onTouchEvent(ev);
     }
 
     @Override
