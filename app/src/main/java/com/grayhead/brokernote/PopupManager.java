@@ -39,7 +39,9 @@ public final class PopupManager {
             if (n == null || n.isEmpty() || System.currentTimeMillis() - lastAt > 3 * 60 * 1000) return;
             JSONArray entries = Phonebook.lookup(c, n);
             if (entries == null) return;
-            if (canOverlay(c) && startIncomingActivity(c, n, entries)) {
+            // 카드가 방금(15초 이내) 닫혔으면 휴대폰이 다시 띄우는 것을 허락하는 경우가 있어 먼저 시도
+            boolean recent = System.currentTimeMillis() - IncomingActivity.closedAt < 15000;
+            if ((canOverlay(c) || recent) && startIncomingActivity(c, n, entries)) {
                 diag(c, "통화 중 카드 창 시도");
                 MAIN.postDelayed(() -> { if (!IncomingActivity.isOpen()) { CallNotify.show(c, n, entries); diag(c, "통화 중 알림 배너"); } }, 1500);
             } else {

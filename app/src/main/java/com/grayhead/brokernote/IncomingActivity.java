@@ -17,7 +17,8 @@ import org.json.JSONArray;
 public class IncomingActivity extends Activity {
 
     private static IncomingActivity current;
-    static volatile boolean lockedView = false;   // 잠금화면 보기 전용 카드인지 (버튼 숨김)
+    static volatile boolean lockedView = false;
+    static volatile long closedAt = 0;   // 카드가 마지막으로 닫힌 시각 (받은 직후 다시 띄우기용)   // 잠금화면 보기 전용 카드인지 (버튼 숨김)
     private final Handler h = new Handler(Looper.getMainLooper());
 
     static boolean isOpen() { return current != null; }
@@ -104,6 +105,7 @@ public class IncomingActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        closedAt = System.currentTimeMillis();
         h.removeCallbacksAndMessages(null);
         if (current == this) current = null;
         super.onDestroy();
