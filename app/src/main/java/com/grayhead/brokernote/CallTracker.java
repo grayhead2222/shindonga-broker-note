@@ -144,6 +144,7 @@ final class CallTracker {
             }
             if (f == null) {
                 summarizing[0] = false;
+                Store.put(c, "diag_summary", new java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA).format(new java.util.Date()) + "  " + who.title() + " → 녹음 파일 못 찾음");
                 Overlay.post(() -> status.setText(
                         c.checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED
                                 ? "녹음 파일을 찾지 못했습니다. 메모만 남길 수 있습니다."
@@ -152,6 +153,7 @@ final class CallTracker {
             }
             if (f.size > Recordings.MAX_BYTES) {
                 summarizing[0] = false;
+                Store.put(c, "diag_summary", who.title() + " → 녹음이 길어 건너뜀");
                 Overlay.post(() -> status.setText("통화가 길어 녹음 요약을 건너뜁니다."));
                 return;
             }
@@ -164,7 +166,7 @@ final class CallTracker {
                     body.put("mime", f.mime);
                     body.put("context", who.context());
                     body.put("audio", Recordings.base64(c, f.uri));
-                    text = Api.post(c, body, 120000).optString("summary");
+                    text = Api.post(c, body, 200000).optString("summary");   // 혼잡 재시도까지 기다림 (최대 약 3분)
                 } catch (Exception e) {
                     err = e.getMessage();
                     if (t == 0 && err != null && err.contains("혼잡")) {
@@ -175,6 +177,10 @@ final class CallTracker {
                 }
             }
             summarizing[0] = false;
+            String stamp = new java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA).format(new java.util.Date());
+            Store.put(c, "diag_summary", stamp + "  " + who.title() + " → " + (text != null
+                    ? "요약 성공(" + text.length() + "자)" + (done[0] ? " · 저장된 기록에 더함" : " · 카드에 표시")
+                    : "요약 실패: " + err));
             if (text != null) {
                 final String tx = text;
                 sumText[0] = tx;

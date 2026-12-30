@@ -594,7 +594,7 @@ function summarizeAudio_(b64, mime, context) {
   outer:
   for (let i = 0; i < models.length; i++) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (Date.now() - t0 > 85000) break outer;   // 앱 대기시간(2분) 안에 끝내기
+      if (Date.now() - t0 > 150000) break outer;   // 앱 대기시간(약 3분) 안에 끝내기
       const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(models[i]) + ':generateContent', {
         method: 'post', contentType: 'application/json', payload: JSON.stringify(body),
         headers: { 'x-goog-api-key': apiKey }, muteHttpExceptions: true
