@@ -90,7 +90,10 @@ body.lock{position:fixed;left:0;right:0;overflow:hidden}
 .lg .top .tm{color:var(--sub);font-variant-numeric:tabular-nums;min-width:38px}
 .lg .top .who{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lg .unit{color:var(--brand);font-weight:600;white-space:nowrap}
-.lg .body{font-size:12.5px;color:var(--sub);margin-top:3px;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.lg .body{font-size:12.5px;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg.open .body{white-space:pre-line;color:var(--ink);font-size:13.5px;line-height:1.6;background:var(--bg);border-radius:8px;padding:8px 10px;margin-top:6px}
+.lg .more{display:none;justify-content:flex-end;gap:6px;margin-top:6px}.lg.open .more{display:flex}
+.lg .arr{color:var(--sub);font-size:11px;margin-left:2px}.lg.open .arr{transform:rotate(180deg);display:inline-block}
 .lg .tag{font-size:11px;border-radius:6px;padding:1px 6px;background:#eef1f5;color:#4a5466;white-space:nowrap}
 .lg .tag.in{background:#e6f4ea;color:#1e7a3c}.lg .tag.out{background:#e8eef7;color:var(--brand)}.lg .tag.sum{background:#fff4dc;color:#8a5a00}
 .logsel{border:1px solid var(--line);border-radius:18px;padding:5px 10px;font-size:13px;background:#fff}
@@ -590,9 +593,11 @@ function logItem(g){
   const unit = g['동'] ? `<span class="unit" onclick="event.stopPropagation();logMark();openUnit('${esc(g['동'])}','${esc(g['호'])}')">${esc(String(g['동']).replace(/동$/,''))}-${esc(g['호'])}</span>` : '';
   const tag = k==='수신'||k==='발신' ? `<span class="tag ${k==='수신'?'in':'out'}">${k} ${esc((head[0].match(/(\d+분 )?\d+초/)||[''])[0])}</span>`
             : `<span class="tag">${k==='문자'?'문자':'메모'}</span>`;
-  return `<div class="lg" onclick="logMark();editRec('상담기록','${esc(g.ID)}')">
-    <div class="top"><span class="tm">${esc(t.slice(11,16))}</span>${tag}<span class="who">${esc(g['대상']||'')}</span>${logHasSum(g)?'<span class="tag sum">요약</span>':''}${unit}</div>
-    ${body?`<div class="body">${esc(body)}</div>`:''}</div>`;
+  const one = body.replace(/\*\*/g,'').split('\n').map(x=>x.trim()).filter(Boolean).join(' · ').replace(/^요약:\s*/,'');   // 접힌 상태: 한 줄
+  return `<div class="lg" data-id="${esc(g.ID)}" onclick="${body?'this.classList.toggle(\'open\')':`logMark();editRec('상담기록','${esc(g.ID)}')`}">
+    <div class="top"><span class="tm">${esc(t.slice(11,16))}</span>${tag}<span class="who">${esc(g['대상']||'')}</span>${logHasSum(g)?'<span class="tag sum">요약</span>':''}${unit}${body?'<span class="arr">▼</span>':''}</div>
+    ${body?`<div class="body" data-one="${esc(one)}">${esc(one)}</div>
+    <div class="more"><button class="btn sm" onclick="event.stopPropagation();logMark();editRec('상담기록','${esc(g.ID)}')">수정</button></div>`:''}</div>`;
 }
 function logListHtml(){
   const rows = logRows(), show = rows.slice(0, LOG_F.n);
@@ -616,6 +621,11 @@ function logSet(k,v){ LOG_F[k]=v; LOG_F.n=50; document.getElementById('logCtl').
 function logRefresh(top){ const el=document.getElementById('logList'); if(!el) return; el.innerHTML = logListHtml(); if(top) document.getElementById('sheet').scrollTop=0; }
 let _logT = null;
 function logSearch(v){ clearTimeout(_logT); _logT = setTimeout(()=>{ LOG_F.q=v; LOG_F.n=50; logRefresh(true); }, 180); }
+document.addEventListener('click', e=>{ const lg=e.target.closest('.lg'); if(!lg) return;
+  setTimeout(()=>{ const b=lg.querySelector('.body'); if(!b) return; const g=DB['상담기록'].find(x=>x.ID===lg.dataset.id);
+    if(lg.classList.contains('open') && g){ const c=String(g['내용']||''), h=c.match(/^\[(통화|문자)[^\]]*\]/);
+      b.textContent = (h?c.slice(h[0].length).replace(/^\s*\(연락처 저장 후 기록\)/,''):c).replace(/\*\*/g,'').trim(); }
+    else b.textContent = b.dataset.one; }, 0); });
 function logMark(){ LOG_F.y = document.getElementById('sheet').scrollTop; }
 function fromLogs(){ return SHEET_STACK.length && SHEET_STACK[SHEET_STACK.length-1].t==='logs'; }
 function openLogs(back){
