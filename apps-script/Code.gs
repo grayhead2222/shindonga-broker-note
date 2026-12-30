@@ -573,8 +573,9 @@ function summarizeAudio_(b64, mime, context) {
   if (!apiKey) throw new Error('시트 메뉴에서 Gemini API 키를 먼저 설정해 주세요');
   if (!b64) throw new Error('녹음 파일이 비어 있습니다');
   const preferred = props.getProperty('GEMINI_MODEL');
-  // 모델 이름이 바뀌어도 동작하도록 차례로 시도 (스크립트 속성 GEMINI_MODEL로 직접 지정 가능)
-  const models = [preferred, 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-flash-lite-latest']
+  // 비용 우선: 가장 저렴한 Flash-Lite부터 시도하고, 붐비거나 없을 때만 Flash로 넘어감
+  // (스크립트 속성 GEMINI_MODEL로 직접 지정 가능)
+  const models = [preferred, 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-flash-latest']
     .filter((m, i, a) => m && a.indexOf(m) === i);
   const prompt =
     '다음은 서빙고 신동아아파트 전문 공인중개사무소(신동아부동산)와 고객의 통화 녹음입니다.\n' +
