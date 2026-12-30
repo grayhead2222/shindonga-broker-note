@@ -31,6 +31,7 @@ final class SmsScanner {
         final String text = body.trim();
         String digits = number == null ? "" : number.replaceAll("\\D", "");
         final String rowId = "GS" + Long.toString(when / 1000, 36) + (digits.length() >= 4 ? digits.substring(digits.length() - 4) : digits);   // 같은 문자는 한 줄만
+        if (!markSeen(c, rowId)) return;   // 이미 처리한 문자 (도착 때 처리 + 문자함 다시 확인)
         if (Store.smsAuto(c)) {
             LogQueue.add(c, who.row(rowId, whenText, head + " " + text));
             Store.put(c, "diag_sms", new SimpleDateFormat("M/d HH:mm", Locale.KOREA).format(new Date()) + "  " + who.title() + " → " + (sent ? "보낸" : "받은") + " 문자 자동 저장");
@@ -63,6 +64,19 @@ final class SmsScanner {
     }
 
     static final int JOB_ID = 2028;
+    static final String LAST_INBOX_SCAN = "sms_last_inbox_scan";
+    private static final String SEEN = "sms_seen";
+
+    /** 처음 보는 문자면 true (최근 300건만 기억) */
+    private static synchronized boolean markSeen(Context c, String id) {
+        String raw = Store.get(c, SEEN);
+        java.util.List<String> list = new java.util.ArrayList<>(java.util.Arrays.asList(raw.isEmpty() ? new String[0] : raw.split(",")));
+        if (list.contains(id)) return false;
+        list.add(id);
+        while (list.size() > 300) list.remove(0);
+        Store.put(c, SEEN, String.join(",", list));
+        return true;
+    }
     /** 보낸 문자함이 바뀌면 10초~1분 뒤 확인하도록 등록 (앱을 열지 않아도 보낸 문자가 기록됨) */
     static void scheduleWatch(Context c) {
         try {
@@ -78,7 +92,7 @@ final class SmsScanner {
         } catch (Exception ignored) {}
     }
 
-    /** 마지막 확인 이후 보낸 문자 중 등록된 번호로 보낸 것 */
+    /** 마지막 확인 이후 보낸·받은 문자 중 등록된 번호와 주고받은 것 */
     static void scanSentAsync(Context ctx) {
         final Context c = ctx.getApplicationContext();
         if (c.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return;
@@ -96,6 +110,20 @@ final class SmsScanner {
                 }
             } catch (Exception ignored) {}
             Store.putLong(c, LAST_SENT_SCAN, Math.max(newest, since));
+
+            // 받은 문자함: 도착할 때 놓친 문자 채우기 (읽기만 함 — '안 읽음' 상태는 그대로)
+            long sinceIn = Store.getLong(c, LAST_INBOX_SCAN);
+            if (sinceIn == 0) { Store.putLong(c, LAST_INBOX_SCAN, now); return; }   // 처음엔 예전 문자는 건너뜀
+            long newestIn = sinceIn;
+            try (Cursor cur = c.getContentResolver().query(Uri.parse("content://sms/inbox"),
+                    new String[]{"address", "body", "date", "date_sent"}, "date>?", new String[]{String.valueOf(sinceIn)}, "date ASC")) {
+                while (cur != null && cur.moveToNext()) {
+                    long d = cur.getLong(2), ds = cur.getLong(3);
+                    newestIn = Math.max(newestIn, d);
+                    ask(c, cur.getString(0), cur.getString(1), ds > 0 ? ds : d, false);   // 도착 때와 같은 시각 → 같은 고유번호
+                }
+            } catch (Exception ignored) {}
+            Store.putLong(c, LAST_INBOX_SCAN, Math.max(newestIn, sinceIn));
         }).start();
     }
 }
