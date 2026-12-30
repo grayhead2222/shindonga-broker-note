@@ -589,7 +589,7 @@ function summarizeAudio_(b64, mime, context) {
     contents: [{ parts: [{ inline_data: { mime_type: mime || 'audio/mp4', data: b64 } }, { text: prompt }] }],
     generationConfig: { temperature: 0.2 }
   };
-  let json = null, lastErr = '';
+  let json = null, lastErr = '', used = '', fails = 0;
   const t0 = Date.now();
   // 혼잡(429/500/503/504)이면 잠깐 쉬고 한 번 더, 그래도 안 되면 다음 모델로. 모델 없음(404)도 다음 모델로.
   outer:
@@ -603,7 +603,8 @@ function summarizeAudio_(b64, mime, context) {
       const code = res.getResponseCode();
       let j = {};
       try { j = JSON.parse(res.getContentText() || '{}'); } catch (e) {}
-      if (code === 200) { json = j; break outer; }
+      if (code === 200) { json = j; used = models[i]; break outer; }
+      fails++;
       lastErr = 'Gemini 오류 (' + code + '): ' + ((j.error && j.error.message) || '').slice(0, 200);
       const busy = code === 429 || code === 500 || code === 503 || code === 504;
       if (busy && attempt === 0) { Utilities.sleep(2500); continue; }
@@ -614,7 +615,22 @@ function summarizeAudio_(b64, mime, context) {
   if (!json) throw new Error(/\((429|500|503|504)\)/.test(lastErr) ? 'Gemini가 지금 혼잡합니다. 잠시 후 [다시 요약]을 눌러 주세요.' : lastErr);
   const parts = (((json.candidates || [])[0] || {}).content || {}).parts || [];
   const text = parts.map(p => p.text || '').join('').trim();
+  logSummary_(used, json.usageMetadata || {}, text, context, fails);
   return text || '내용 확인 불가';
+}
+
+/** 요약마다 어떤 모델이 썼는지·토큰 수를 '요약로그' 탭에 남김 (품질·비용 비교용) */
+function logSummary_(model, usage, text, context, fails) {
+  try {
+    const head = ['일시', '모델', '입력토큰', '출력토큰', '글자수', '실패후재시도', '대상', '요약 앞부분'];
+    let sh = SpreadsheetApp.getActive().getSheetByName('요약로그');
+    if (!sh) { sh = SpreadsheetApp.getActive().insertSheet('요약로그'); sh.appendRow(head); sh.setFrozenRows(1); }
+    sh.appendRow([
+      Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), model,
+      usage.promptTokenCount || '', usage.candidatesTokenCount || '', (text || '').length, fails || 0,
+      context || '', String(text || '').replace(/\s+/g, ' ').slice(0, 120)
+    ]);
+  } catch (e) {}
 }
 
 /** 폰 연락처에서 가져온 세대 관련 연락처를 '연락처' 탭에 추가 (같은 번호+동+호는 건너뜀) */
