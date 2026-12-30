@@ -331,6 +331,11 @@ public class SettingsActivity extends Activity {
         if (pend > 0) s += "\n상담기록 전송 대기: " + pend + "건 (인터넷 연결 시 자동 전송)";
         if (!err.isEmpty()) s += "\n최근 오류: " + err;
         String inc = Store.get(this, "diag_last_incoming");
+        int waitN = SummaryRetry.count(this);
+        String retryd = Store.get(this, "diag_retry");
+        s += "\n요약 대기: " + waitN + "건" + (retryd.isEmpty() ? "" : " · 최근 재시도 " + retryd);
+        String gaveUp = Store.get(this, "diag_retry_gaveup");
+        if (!gaveUp.isEmpty()) s += "\n" + gaveUp;
         String autod = Store.get(this, "diag_auto");
         if (!autod.isEmpty()) s += "\n새 연락처 자동: " + autod;
         String sumd = Store.get(this, "diag_summary");

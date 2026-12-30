@@ -108,6 +108,7 @@ final class CallTracker {
             String s = summary.getVisibility() == View.VISIBLE ? summary.getText().toString() : sumText[0];
             sumText[0] = s;
             LogQueue.add(c, who.row(rowId, when, content.apply(s)));
+            SummaryRetry.setMemo(c, rowId, memoAtSave[0]);
             Overlay.close(card);
             if (summarizing[0]) Overlay.toast(c, "녹음 요약이 끝나면 이 기록에 자동으로 더해집니다");
         };
@@ -144,7 +145,10 @@ final class CallTracker {
             }
             if (f == null) {
                 summarizing[0] = false;
-                Store.put(c, "diag_summary", new java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA).format(new java.util.Date()) + "  " + who.title() + " → 녹음 파일 못 찾음");
+                Store.put(c, "diag_summary", new java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA).format(new java.util.Date()) + "  " + who.title() + " → 녹음 파일 못 찾음"
+                        + (c.checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED ? " (나중에 다시 찾아봄)" : ""));
+                if (c.checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED)
+                    SummaryRetry.add(c, rowId, who.row(rowId, when, ""), head, memoAtSave[0], who.context(), who.title(), start, end);
                 Overlay.post(() -> status.setText(
                         c.checkSelfPermission(Recordings.permission()) == PackageManager.PERMISSION_GRANTED
                                 ? "녹음 파일을 찾지 못했습니다. 메모만 남길 수 있습니다."
@@ -181,6 +185,8 @@ final class CallTracker {
             Store.put(c, "diag_summary", stamp + "  " + who.title() + " → " + (text != null
                     ? "요약 성공(" + text.length() + "자)" + (done[0] ? " · 저장된 기록에 더함" : " · 카드에 표시")
                     : "요약 실패: " + err));
+            if (text != null) SummaryRetry.remove(c, rowId);
+            else SummaryRetry.add(c, rowId, who.row(rowId, when, ""), head, memoAtSave[0], who.context(), who.title(), start, end);
             if (text != null) {
                 final String tx = text;
                 sumText[0] = tx;
@@ -196,8 +202,8 @@ final class CallTracker {
             } else {
                 final String msg = err;
                 Overlay.post(() -> {
-                    if (done[0]) Overlay.toast(c, "녹음 요약 실패 — 통화 기록만 저장했습니다");
-                    status.setText("요약 실패: " + msg);
+                    if (done[0]) Overlay.toast(c, "녹음 요약 실패 — 나중에 앱을 열면 다시 시도합니다");
+                    status.setText("요약 실패: " + msg + "\n(저장해 두면 나중에 자동으로 다시 요약합니다)");
                     retry.setVisibility(View.VISIBLE);
                 });
             }

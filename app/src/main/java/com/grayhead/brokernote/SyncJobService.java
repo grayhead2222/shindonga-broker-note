@@ -26,6 +26,7 @@ public class SyncJobService extends JobService {
         LogQueue.flushAsync(this);
         SmsScanner.scanSentAsync(this);
         AutoContacts.runAsync(this, null);
+        SummaryRetry.runAsync(this);
         Sync.runAsync(this, (ok, msg) -> jobFinished(params, !ok));
         return true;
     }

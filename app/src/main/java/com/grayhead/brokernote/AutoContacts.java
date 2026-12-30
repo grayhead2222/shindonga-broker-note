@@ -140,11 +140,12 @@ final class AutoContacts {
                             sb.put("context", who.context());
                             sb.put("audio", Recordings.base64(c, f.uri));
                             String text = Api.post(c, sb, 200000).optString("summary");
-                            if (text != null && !text.trim().isEmpty()) {
-                                LogQueue.add(c, who.row(id, when, head + "\n" + text.trim()));
-                                summarized++;
-                            }
-                        } catch (Exception ignored) {}
+                            if (text == null || text.trim().isEmpty()) throw new Exception("빈 요약");
+                            LogQueue.add(c, who.row(id, when, head + "\n" + text.trim()));
+                            summarized++;
+                        } catch (Exception e) {
+                            SummaryRetry.add(c, id, who.row(id, when, ""), head, "", who.context(), who.title(), date, date + dur * 1000);
+                        }
                     }
                 }
             }
