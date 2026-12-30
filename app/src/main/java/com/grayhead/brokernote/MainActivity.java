@@ -94,6 +94,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BRAND);
         SyncJobService.schedule(this);
+        AutoContacts.scheduleWatch(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -232,6 +233,7 @@ public class MainActivity extends Activity {
         }
         else if (web != null) web.evaluateJavascript("window.appResume&&appResume()", null);   // 통화 후 돌아오면 새 상담기록 반영
         Sync.syncIfStale(this, 30L * 1000);
+        AutoContacts.runIfStale(this);
         LogQueue.flushAsync(this);
         SmsScanner.scanSentAsync(this);
     }

@@ -25,6 +25,7 @@ public class SyncJobService extends JobService {
     public boolean onStartJob(JobParameters params) {
         LogQueue.flushAsync(this);
         SmsScanner.scanSentAsync(this);
+        AutoContacts.runAsync(this, null);
         Sync.runAsync(this, (ok, msg) -> jobFinished(params, !ok));
         return true;
     }
