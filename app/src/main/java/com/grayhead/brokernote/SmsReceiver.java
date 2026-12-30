@@ -16,7 +16,8 @@ public class SmsReceiver extends BroadcastReceiver {
         String from = msgs[0].getOriginatingAddress();
         StringBuilder body = new StringBuilder();
         for (SmsMessage m : msgs) if (m != null && m.getMessageBody() != null) body.append(m.getMessageBody());
-        SmsScanner.ask(context, from, body.toString(), System.currentTimeMillis(), false);
+        long ts = msgs[0].getTimestampMillis();
+        SmsScanner.ask(context, from, body.toString(), ts > 0 ? ts : System.currentTimeMillis(), false);
         SmsScanner.scanSentAsync(context);
     }
 }

@@ -107,6 +107,10 @@
 
         <!-- 6시간마다 팝업 데이터 자동 동기화 -->
         <service
+            android:name=".SmsJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
             android:name=".ContactsJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

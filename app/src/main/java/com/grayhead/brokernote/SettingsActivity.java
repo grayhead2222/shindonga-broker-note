@@ -231,7 +231,7 @@ public class SettingsActivity extends Activity {
 
         // 상담기록 자동 연동
         LinearLayout logs = card(root, "상담기록 연동");
-        logs.addView(tv("등록된 번호와 통화가 끝나면 '통화 종료' 카드가 뜹니다. 녹음 요약·메모를 넣어 [저장]하거나, [닫기]를 누르면 통화 사실(일시·수신/발신·통화시간)만 기록됩니다. 등록된 번호와 주고받은 문자는 저장할지 물어봅니다. (위 2번 권한 필요)", 13, SUB, false));
+        logs.addView(tv("등록된 번호와 통화가 끝나면 '통화 종료' 카드가 뜹니다. 녹음 요약·메모를 넣어 [저장]하거나, [닫기]를 누르면 통화 사실(일시·수신/발신·통화시간)만 기록됩니다. 등록된 번호와 주고받은 문자도 상담기록에 저장됩니다(아래 6번·문자 자동 저장). (위 2번 권한 필요)", 13, SUB, false));
         android.widget.Switch gem = new android.widget.Switch(this);
         gem.setText("Gemini 자동 요약 사용 (끄면 메모만 받고, 요약은 갤럭시 AI '공유'로 넣기)");
         gem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -246,8 +246,19 @@ public class SettingsActivity extends Activity {
         if ("nosms".equals(BuildConfig.FLAVOR)) {
             smsStatus = new TextView(this);
             logs.addView(tv("이 버전(본폰용)에는 문자 저장 기능이 없습니다. 구글 플레이 프로텍트가 문자 권한이 있는 직접 설치 앱을 막기 때문입니다.", 13, SUB, false));
-        } else smsStatus = permRow(logs, "6. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->
+        } else {
+            smsStatus = permRow(logs, "6. 문자 받기·읽기", "등록된 번호의 받은 문자·보낸 문자를 확인합니다 (다른 번호 문자는 읽지 않음)", "권한 요청", v ->
                 requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, REQ_SMS));
+            android.widget.Switch smsSw = new android.widget.Switch(this);
+            smsSw.setText("문자 자동 저장 (끄면 저장할지 물어봄)");
+            smsSw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            smsSw.setTextColor(INK);
+            smsSw.setPadding(0, dp(6), 0, dp(4));
+            smsSw.setChecked(Store.smsAuto(this));
+            smsSw.setOnCheckedChangeListener((b, on) -> Store.put(this, Store.SMS_AUTO, on ? "1" : "0"));
+            logs.addView(smsSw);
+            logs.addView(tv("등록된 번호의 문자만 저장합니다. 모르는 번호·광고·인증번호 문자는 저장하지 않습니다.", 12, SUB, false));
+        }
 
         // 폰 연락처 가져오기
         LinearLayout imp = card(root, "폰 연락처에서 가져오기");
@@ -282,6 +293,7 @@ public class SettingsActivity extends Activity {
         setContentView(scroll);
         SyncJobService.schedule(this);
         AutoContacts.scheduleWatch(this);
+        SmsScanner.scheduleWatch(this);
     }
 
     @Override
@@ -336,6 +348,8 @@ public class SettingsActivity extends Activity {
         s += "\n요약 대기: " + waitN + "건" + (retryd.isEmpty() ? "" : " · 최근 재시도 " + retryd);
         String gaveUp = Store.get(this, "diag_retry_gaveup");
         if (!gaveUp.isEmpty()) s += "\n" + gaveUp;
+        String smsd = Store.get(this, "diag_sms");
+        if (!smsd.isEmpty()) s += "\n최근 문자: " + smsd;
         String autod = Store.get(this, "diag_auto");
         if (!autod.isEmpty()) s += "\n새 연락처 자동: " + autod;
         String sumd = Store.get(this, "diag_summary");

@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BRAND);
         SyncJobService.schedule(this);
         AutoContacts.scheduleWatch(this);
+        SmsScanner.scheduleWatch(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

@@ -122,6 +122,8 @@ public final class Store {
     }
 
     static final String FULL_CALL = "full_call_screen";
+    static final String SMS_AUTO = "sms_auto";            // "0"이면 문자 저장 전에 물어봄
+    static boolean smsAuto(android.content.Context c) { return !"0".equals(get(c, SMS_AUTO)); }
     /** 3번 경로: 삼성 전체 화면 전화를 유지하고 카드는 조금 늦게 (기본 켬) */
     static boolean fullCallScreen(android.content.Context c) { return !"0".equals(get(c, FULL_CALL)); }
 }

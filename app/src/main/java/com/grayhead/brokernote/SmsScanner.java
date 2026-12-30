@@ -29,6 +29,13 @@ final class SmsScanner {
         final String whenText = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.KOREA).format(new Date(when));
         final String head = sent ? "[문자 발신]" : "[문자 수신]";
         final String text = body.trim();
+        String digits = number == null ? "" : number.replaceAll("\\D", "");
+        final String rowId = "GS" + Long.toString(when / 1000, 36) + (digits.length() >= 4 ? digits.substring(digits.length() - 4) : digits);   // 같은 문자는 한 줄만
+        if (Store.smsAuto(c)) {
+            LogQueue.add(c, who.row(rowId, whenText, head + " " + text));
+            Store.put(c, "diag_sms", new SimpleDateFormat("M/d HH:mm", Locale.KOREA).format(new Date()) + "  " + who.title() + " → " + (sent ? "보낸" : "받은") + " 문자 자동 저장");
+            return;
+        }
 
         Overlay.enqueue(c, cc -> {
             LinearLayout card = Ui.card(cc);
@@ -46,13 +53,29 @@ final class SmsScanner {
             LinearLayout btns = new LinearLayout(cc);
             btns.setPadding(0, Ui.dp(cc, 6), 0, 0);
             btns.addView(Ui.button(cc, "저장", v -> {
-                LogQueue.add(cc, who.row(whenText, head + " " + text));
+                LogQueue.add(cc, who.row(rowId, whenText, head + " " + text));
                 Overlay.close(card);
             }), new LinearLayout.LayoutParams(0, -2, 1f));
             btns.addView(Ui.button(cc, "저장 안 함", v -> Overlay.close(card)));
             card.addView(btns);
             return card;
         });
+    }
+
+    static final int JOB_ID = 2028;
+    /** 보낸 문자함이 바뀌면 10초~1분 뒤 확인하도록 등록 (앱을 열지 않아도 보낸 문자가 기록됨) */
+    static void scheduleWatch(Context c) {
+        try {
+            if (c.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return;
+            android.app.job.JobScheduler js = c.getSystemService(android.app.job.JobScheduler.class);
+            if (js == null || js.getPendingJob(JOB_ID) != null) return;
+            js.schedule(new android.app.job.JobInfo.Builder(JOB_ID, new android.content.ComponentName(c, SmsJobService.class))
+                    .addTriggerContentUri(new android.app.job.JobInfo.TriggerContentUri(Uri.parse("content://sms"),
+                            android.app.job.JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
+                    .setTriggerContentUpdateDelay(10_000)
+                    .setTriggerContentMaxDelay(60_000)
+                    .build());
+        } catch (Exception ignored) {}
     }
 
     /** 마지막 확인 이후 보낸 문자 중 등록된 번호로 보낸 것 */

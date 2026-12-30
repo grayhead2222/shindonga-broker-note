@@ -9,5 +9,6 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         SyncJobService.schedule(context);
         AutoContacts.scheduleWatch(context);
+        SmsScanner.scheduleWatch(context);
     }
 }
