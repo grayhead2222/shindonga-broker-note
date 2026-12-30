@@ -84,6 +84,17 @@ body.lock{position:fixed;left:0;right:0;overflow:hidden}
 @media(min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:18px}}
 .sheet .hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .sheet .hd h3{margin:0;font-size:17px;flex:1}
+.dayhd{position:sticky;top:-16px;z-index:2;background:#fff;font-size:12.5px;font-weight:700;color:var(--brand);padding:10px 2px 4px;border-bottom:1px solid var(--line)}
+.lg{padding:9px 2px;border-top:1px solid var(--line);cursor:pointer}.dayhd+.lg{border-top:0}.dayhd{border-bottom:0;box-shadow:0 1px 0 var(--line)}
+.lg .top{display:flex;align-items:center;gap:6px;font-size:13px}
+.lg .top .tm{color:var(--sub);font-variant-numeric:tabular-nums;min-width:38px}
+.lg .top .who{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg .unit{color:var(--brand);font-weight:600;white-space:nowrap}
+.lg .body{font-size:12.5px;color:var(--sub);margin-top:3px;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.lg .tag{font-size:11px;border-radius:6px;padding:1px 6px;background:#eef1f5;color:#4a5466;white-space:nowrap}
+.lg .tag.in{background:#e6f4ea;color:#1e7a3c}.lg .tag.out{background:#e8eef7;color:var(--brand)}.lg .tag.sum{background:#fff4dc;color:#8a5a00}
+.logsel{border:1px solid var(--line);border-radius:18px;padding:5px 10px;font-size:13px;background:#fff}
+.logq{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;margin-bottom:8px}
 .x{border:0;background:var(--bg);border-radius:50%;width:30px;height:30px;font-size:16px}
 .kv{display:grid;grid-template-columns:92px 1fr;gap:6px 10px;font-size:14px}
 .kv div:nth-child(odd){color:var(--sub)}
@@ -210,7 +221,7 @@ function applyPending(){ PENDING.forEach(p=>{ if(p.op==='del') DB[p.sheet]=(DB[p
 function refreshOpenSheet(){
   const bg=document.getElementById('bg'); if(!bg.classList.contains('on') || !SHEET_CTX || SHEET_CTX.t==='form') return;
   const sh=document.getElementById('sheet'), y=sh.scrollTop, c=SHEET_CTX;
-  if(c.t==='unit') openUnit(c.d,c.h); else if(c.t==='listing') openListing(c.id); else if(c.t==='client') openClient(c.id); else if(c.t==='leases') openLeases(c.mode);
+  if(c.t==='unit') openUnit(c.d,c.h); else if(c.t==='listing') openListing(c.id); else if(c.t==='client') openClient(c.id); else if(c.t==='leases') openLeases(c.mode); else if(c.t==='logs') logRefresh();   // 검색창은 그대로 두고 목록만
   sh.scrollTop=y;
 }
 async function reload(quiet){
@@ -389,7 +400,7 @@ function viewHome(){
       <span class="pill p-lease">${esc(String(c['잔금일']).slice(5))}</span>
       <div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호 · ${esc(c['거래유형'])}</div>
       <div class="s">${esc(c['임대인']||'-')} → ${esc(c['임차인']||'-')} · ${price(c)}</div></div></div>`).join(''):'<div class="empty">이번 달 잔금 일정이 없습니다.</div>'}</div>
-  <div class="card"><h2>📝 최근 상담기록</h2>
+  <div class="card"><h2 onclick="openLogs()" style="cursor:pointer">📝 최근 상담기록 <span class="cnt">${DB['상담기록'].length}</span><span style="flex:1"></span><button class="btn sm">전체 보기 ›</button></h2>
     ${logs.length?logs.map(g=>`<div class="row" onclick="openUnit('${esc(g['동'])}','${esc(g['호'])}')">
       <div class="main"><div class="t">${g['동']?dongName(g['동'])+' '+esc(g['호'])+'호 · ':''}${esc(g['대상']||'')}</div>
       <div class="s">${esc(g['일시'])} · ${esc(g['내용'])}</div></div></div>`).join(''):'<div class="empty">기록이 없습니다.</div>'}
@@ -459,7 +470,7 @@ function setCtx(c){
   if(SHEET_STACK.length>10) SHEET_STACK.shift();
   SHEET_CTX = c;
 }
-function openCtx(c){ if(c.t==='unit') openUnit(c.d,c.h); else if(c.t==='listing') openListing(c.id); else if(c.t==='client') openClient(c.id); else if(c.t==='leases') openLeases(c.mode); }
+function openCtx(c){ if(c.t==='unit') openUnit(c.d,c.h); else if(c.t==='listing') openListing(c.id); else if(c.t==='client') openClient(c.id); else if(c.t==='leases') openLeases(c.mode); else if(c.t==='logs') openLogs(true); }
 function openUnit(d,h){
   setCtx({t:'unit', d:String(d), h:String(h)});
   d = String(d).replace(/동$/,''); h = String(h);
@@ -529,6 +540,91 @@ function openLeases(mode){
       <div class="s">임차인 ${esc(c['임차인']||'-')} ${phone(c['임차인연락처'])?'· '+esc(phone(c['임차인연락처'])):''} · 만료 ${esc(c['만료일'])}</div></div>
       <span class="pill ${st==='미확인'?'p-due':'p-gray'}">${esc(st)}</span></div>`; }).join('') : '<div class="empty">해당 계약이 없습니다.</div>'}`);
   setCtx({t:'leases', mode});
+}
+
+/* ═════════════ 상담기록 전체 보기 ═════════════ */
+const LOG_F = {period:'week', kind:'전체', dong:'', q:'', n:50};
+const LOG_PERIODS = [['today','오늘'],['week','이번 주'],['month','이번 달'],['3m','3개월'],['all','전체']];
+function logKind(g){
+  const c = String(g['내용']||'');
+  if(/^\[통화 수신/.test(c)) return '수신';
+  if(/^\[통화 발신/.test(c)) return '발신';
+  if(/^\[문자/.test(c)) return '문자';
+  return '직접';
+}
+function logHasSum(g){ return /요약|확인 사항|할 일/.test(String(g['내용']||'').split('\n').slice(1).join('\n')); }
+function logFrom(){
+  const d = new Date(TODAY+'T00:00:00'), p=n=>String(n).padStart(2,'0'), f=x=>`${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}`;
+  if(LOG_F.period==='today') return TODAY;
+  if(LOG_F.period==='week'){ const w=(d.getDay()+6)%7; d.setDate(d.getDate()-w); return f(d); }   // 월요일부터
+  if(LOG_F.period==='month') return TODAY.slice(0,8)+'01';
+  if(LOG_F.period==='3m'){ d.setMonth(d.getMonth()-3); return f(d); }
+  return '';
+}
+function logRows(){
+  const from = logFrom(), q = LOG_F.q.trim().toLowerCase(), qd = q.replace(/\D/g,'');
+  return DB['상담기록'].filter(g=>{
+    const t = String(g['일시']||'');
+    if(from && t.slice(0,10) < from) return false;
+    if(LOG_F.dong && String(g['동']).replace(/동$/,'')!==LOG_F.dong) return false;
+    const k = logKind(g);
+    if(LOG_F.kind==='통화' && k!=='수신' && k!=='발신') return false;
+    if(LOG_F.kind==='문자' && k!=='문자') return false;
+    if(LOG_F.kind==='직접' && k!=='직접') return false;
+    if(LOG_F.kind==='요약' && !logHasSum(g)) return false;
+    if(q){ const hay = (g['대상']+' '+g['내용']+' '+g['동']+'동 '+g['호']+'호').toLowerCase();
+      if(!hay.includes(q) && !(qd.length>=3 && String(g['호']).includes(qd))) return false; }
+    return true;
+  }).sort((a,b)=>String(b['일시']).localeCompare(a['일시']));
+}
+function logDayLabel(d){
+  const dt = new Date(d+'T00:00:00'); if(isNaN(dt)) return d || '날짜 없음';
+  const w = '일월화수목금토'[dt.getDay()], diff = days(d);
+  const rel = diff===0?' · 오늘':diff===-1?' · 어제':'';
+  return `${dt.getFullYear()!==new Date(TODAY).getFullYear()?dt.getFullYear()+'년 ':''}${dt.getMonth()+1}월 ${dt.getDate()}일 (${w})${rel}`;
+}
+function logItem(g){
+  const t = String(g['일시']||''), k = logKind(g), c = String(g['내용']||'');
+  const head = c.match(/^\[(통화|문자)[^\]]*\]/);
+  const body = head ? c.slice(head[0].length).replace(/^\s*\(연락처 저장 후 기록\)/,'').trim() : c;
+  const unit = g['동'] ? `<span class="unit" onclick="event.stopPropagation();logMark();openUnit('${esc(g['동'])}','${esc(g['호'])}')">${esc(String(g['동']).replace(/동$/,''))}-${esc(g['호'])}</span>` : '';
+  const tag = k==='수신'||k==='발신' ? `<span class="tag ${k==='수신'?'in':'out'}">${k} ${esc((head[0].match(/(\d+분 )?\d+초/)||[''])[0])}</span>`
+            : `<span class="tag">${k==='문자'?'문자':'메모'}</span>`;
+  return `<div class="lg" onclick="logMark();editRec('상담기록','${esc(g.ID)}')">
+    <div class="top"><span class="tm">${esc(t.slice(11,16))}</span>${tag}<span class="who">${esc(g['대상']||'')}</span>${logHasSum(g)?'<span class="tag sum">요약</span>':''}${unit}</div>
+    ${body?`<div class="body">${esc(body)}</div>`:''}</div>`;
+}
+function logListHtml(){
+  const rows = logRows(), show = rows.slice(0, LOG_F.n);
+  let out = '', day = null;
+  show.forEach(g=>{ const d = String(g['일시']||'').slice(0,10); if(d!==day){ day=d; out += `<div class="dayhd">${esc(logDayLabel(d))}</div>`; } out += logItem(g); });
+  const calls = rows.filter(g=>['수신','발신'].includes(logKind(g))).length;
+  return `<div class="empty" style="padding:0 0 4px;text-align:left">${rows.length}건 · 통화 ${calls}건${rows.length>show.length?` · ${show.length}건 표시 중`:''}</div>`
+    + (out || '<div class="empty">조건에 맞는 기록이 없습니다.</div>')
+    + (rows.length>show.length?`<div class="btns" style="margin-top:10px"><button class="btn" style="width:100%" onclick="LOG_F.n+=50;logRefresh()">더 보기 (${Math.min(50,rows.length-show.length)}건 더 · 남은 ${rows.length-show.length}건)</button></div>`:'');
+}
+function logCtlHtml(){
+  return `<div class="chips">${LOG_PERIODS.map(([k,l])=>`<button class="chip ${LOG_F.period===k?'on':''}" onclick="logSet('period','${k}')">${l}</button>`).join('')}</div>
+   <div class="chips">${['전체','통화','문자','직접','요약'].map(k=>`<button class="chip ${LOG_F.kind===k?'on':''}" onclick="logSet('kind','${k}')">${k==='직접'?'직접 입력':k==='요약'?'요약 있음':k}</button>`).join('')}
+</div>`;
+}
+function logDongHtml(){
+  const ds = (DB['동구성']||[]).map(x=>String(x['동']).replace(/동$/,''));
+  return `<select class="logsel" style="height:40px;border-radius:10px" onchange="logSet('dong',this.value)"><option value="">전체 동</option>${ds.map(d=>`<option value="${esc(d)}" ${LOG_F.dong===d?'selected':''}>${esc(d)}동</option>`).join('')}</select>`;
+}
+function logSet(k,v){ LOG_F[k]=v; LOG_F.n=50; document.getElementById('logCtl').innerHTML = logCtlHtml(); logRefresh(true); }
+function logRefresh(top){ const el=document.getElementById('logList'); if(!el) return; el.innerHTML = logListHtml(); if(top) document.getElementById('sheet').scrollTop=0; }
+let _logT = null;
+function logSearch(v){ clearTimeout(_logT); _logT = setTimeout(()=>{ LOG_F.q=v; LOG_F.n=50; logRefresh(true); }, 180); }
+function logMark(){ LOG_F.y = document.getElementById('sheet').scrollTop; }
+function fromLogs(){ return SHEET_STACK.length && SHEET_STACK[SHEET_STACK.length-1].t==='logs'; }
+function openLogs(back){
+  if(!back){ LOG_F.n = 50; LOG_F.y = 0; }
+  showSheet(`<div class="hd"><h3>📝 상담기록</h3><button class="btn sm pri" onclick="openForm('상담기록',{일시:nowStr()})">+ 기록</button><button class="x" onclick="closeSheet()">✕</button></div>
+   <div style="display:flex;gap:6px;align-items:flex-start"><input class="logq" style="flex:1" type="search" placeholder="이름·내용·호수 (예: 전세, 1203)" value="${esc(LOG_F.q)}" oninput="logSearch(this.value)"><span id="logDong">${logDongHtml()}</span></div>
+   <div id="logCtl">${logCtlHtml()}</div><div id="logList">${logListHtml()}</div>`);
+  if(back && LOG_F.y) document.getElementById('sheet').scrollTop = LOG_F.y;   // 보던 위치로
+  setCtx({t:'logs'});
 }
 
 /* ═════════════ 화면: 매물 ═════════════ */
@@ -748,7 +844,8 @@ function submitForm(e, sheet, id){
     // 실패: 입력한 내용 그대로 다시 열어 줌 (다른 입력창을 쓰는 중이면 알림만)
     if(!(SHEET_CTX && SHEET_CTX.t==='form')) { openForm(sheet, rec); }
   });
-  if(rec['동'] && rec['호']) openUnit(rec['동'], rec['호']); else closeSheet();
+  if(sheet==='상담기록' && fromLogs()) appBack();   // 전체 보기에서 고쳤으면 목록으로
+  else if(rec['동'] && rec['호']) openUnit(rec['동'], rec['호']); else closeSheet();
 }
 function upsertLocal(sheet, rec){
   const arr = DB[sheet] = DB[sheet] || [];
@@ -786,7 +883,8 @@ async function removeRec(sheet,id){
   const r = arr[i];
   DB[sheet] = arr.filter(x=>x.ID!==id); touch();
   const pk = sheet+':'+id; PENDING.set(pk, {op:'del', sheet, id});
-  if(r['동'] && r['호'] && sheet!=='세대정보') openUnit(r['동'], r['호']); else closeSheet();
+  if(sheet==='상담기록' && fromLogs()) appBack();
+  else if(r['동'] && r['호'] && sheet!=='세대정보') openUnit(r['동'], r['호']); else closeSheet();
   render(); toast('삭제 중…');
   try{ await call('deleteRecord', sheet, {ID:id}); PENDING.delete(pk); toast('삭제했습니다'); }
   catch(err){ PENDING.delete(pk); DB[sheet].push(r); touch(); render(); refreshOpenSheet(); toast('삭제 실패: '+(err.message||err)); }
@@ -853,8 +951,21 @@ const Demo = (()=>{
   db['계약'].push({ID:'C'+(id++),동:3,호:'805',거래유형:'매매',임대인:nm(),임대인연락처:ph(),임차인:nm(),임차인연락처:ph(),보증금:405000,월세:'',계약일:add(-20),잔금일:add(12),만료일:'',갱신권사용:'',재계약상태:'',확인일:'',메모:'중도금 완료'});
   [['매수',420000,'',46],['매수',380000,'',31],['전세',100000,'',31],['월세',10000,400,'31'],['전세',140000,'','46'],['매수',450000,'','']].forEach(([g,b,m,py])=>
     db['고객'].push({ID:'K'+(id++),등록일:add(-Math.floor(rnd()*40)),이름:nm(),연락처:ph(),구분:g,희망평형:py,예산:b,월세한도:m,입주희망일:add(Math.floor(rnd()*150)),상태:'활성',메모:''}));
-  for(let i=0;i<4;i++){ const c=db['계약'][Math.floor(rnd()*db['계약'].length)];
-    db['상담기록'].push({ID:'G'+(id++),일시:add(-i)+' 1'+i+':30',동:c.동,호:c.호,대상:'임대인 '+c.임대인,내용:['재계약 의사 확인 요청, 다음 주 회신 예정','보증금 증액 협의 중 (5% 이내)','퇴거 예정 — 매물 광고 준비','갱신 동의, 계약서 작성 일정 조율'][i]}); }
+  const SUMS = ['요약: 재계약 의사를 확인했고 다음 주에 회신하기로 함.\n확인 사항: 만료 2개월 전, 보증금 5% 이내 증액 희망\n할 일: 다음 주 화요일 임대인에게 회신 전달',
+    '요약: 전세 매물 문의. 46평 위주로 2월 입주 가능한 집을 찾음.\n확인 사항: 예산 11억 이내, 입주 2월 말\n할 일: 조건 맞는 매물 2~3개 정리해 문자 발송',
+    '요약: 집 보여주기 일정 조율.\n확인 사항: 토요일 오후 2시 방문 가능\n할 일: 매수 고객에게 시간 확정 연락',
+    '요약: 퇴거 예정 통보. 매물 광고 준비 요청.\n확인 사항: 3월 15일 이사 예정\n할 일: 광고 등록, 사진 촬영 일정 잡기'];
+  const MEMOS = ['재계약 의사 확인 요청, 다음 주 회신 예정','보증금 증액 협의 중 (5% 이내)','퇴거 예정 — 매물 광고 준비','갱신 동의, 계약서 작성 일정 조율','관리비 정산 문의, 관리사무소 확인 후 안내','도배·장판 교체 범위 협의'];
+  for(let i=0;i<140;i++){
+    const c=db['계약'][Math.floor(rnd()*db['계약'].length)], back=Math.floor(rnd()*rnd()*120), hh=9+Math.floor(rnd()*10), mm=Math.floor(rnd()*60);
+    const r=rnd(), who=(rnd()<0.5?'임대인 '+c.임대인:'임차인 '+c.임차인);
+    let 내용;
+    if(r<0.7){ const sec=10+Math.floor(rnd()*400), dur=sec>=60?Math.floor(sec/60)+'분 '+(sec%60)+'초':sec+'초';
+      내용 = '[통화 '+(rnd()<0.55?'수신':'발신')+' '+dur+']' + (sec>60&&rnd()<0.6 ? '\n'+SUMS[Math.floor(rnd()*SUMS.length)] : '') + (rnd()<0.15?'\n메모: 저녁에 다시 연락':''); }
+    else if(r<0.82) 내용 = '[문자 발신] 안녕하세요 신동아부동산입니다. 문의하신 매물 정보 보내드립니다.';
+    else 내용 = MEMOS[Math.floor(rnd()*MEMOS.length)];
+    db['상담기록'].push({ID:'G'+(id++),일시:add(-back)+' '+p(hh)+':'+p(mm),동:c.동,호:c.호,대상:who,내용});
+  }
   return {
     getAll: ()=>JSON.parse(JSON.stringify(db)),
     saveRecord: (sheet, rec)=>{ if(sheet!=='세대정보' && !rec.ID) rec.ID='N'+Date.now(); return rec; },
