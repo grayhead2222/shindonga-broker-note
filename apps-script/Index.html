@@ -400,7 +400,7 @@ function viewHome(){
       <span class="pill p-lease">${esc(String(c['잔금일']).slice(5))}</span>
       <div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호 · ${esc(c['거래유형'])}</div>
       <div class="s">${esc(c['임대인']||'-')} → ${esc(c['임차인']||'-')} · ${price(c)}</div></div></div>`).join(''):'<div class="empty">이번 달 잔금 일정이 없습니다.</div>'}</div>
-  <div class="card"><h2 onclick="openLogs()" style="cursor:pointer">📝 최근 상담기록 <span class="cnt">${DB['상담기록'].length}</span><span style="flex:1"></span><button class="btn sm">전체 보기 ›</button></h2>
+  <div class="card"><h2 onclick="openLogs()" style="cursor:pointer">📝 최근 상담기록 <span class="cnt">오늘 ${DB['상담기록'].filter(g=>String(g['일시']||'').slice(0,10)===TODAY).length}</span><span style="flex:1"></span><button class="btn sm">전체 보기 ›</button></h2>
     ${logs.length?logs.map(g=>`<div class="row" onclick="openUnit('${esc(g['동'])}','${esc(g['호'])}')">
       <div class="main"><div class="t">${g['동']?dongName(g['동'])+' '+esc(g['호'])+'호 · ':''}${esc(g['대상']||'')}</div>
       <div class="s">${esc(g['일시'])} · ${esc(g['내용'])}</div></div></div>`).join(''):'<div class="empty">기록이 없습니다.</div>'}
