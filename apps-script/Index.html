@@ -85,7 +85,7 @@ body.lock{position:fixed;left:0;right:0;overflow:hidden}
 .sheet .hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .sheet .hd h3{margin:0;font-size:17px;flex:1}
 .dayhd{position:sticky;top:-16px;z-index:2;background:#fff;font-size:12.5px;font-weight:700;color:var(--brand);padding:10px 2px 4px;border-bottom:1px solid var(--line)}
-.lg{padding:9px 2px;border-top:1px solid var(--line);cursor:pointer}.dayhd+.lg{border-top:0}.dayhd{border-bottom:0;box-shadow:0 1px 0 var(--line)}
+.lg{padding:9px 2px;border-top:1px solid var(--line);cursor:pointer}.dayhd+.lg,.dayhd+.row{border-top:0}.dayhd{border-bottom:0;box-shadow:0 1px 0 var(--line)}
 .lg .top{display:flex;align-items:center;gap:6px;font-size:13px}
 .lg .top .tm{color:var(--sub);font-variant-numeric:tabular-nums;min-width:38px}
 .lg .top .who{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -586,18 +586,12 @@ function logDayLabel(d){
   const rel = diff===0?' · 오늘':diff===-1?' · 어제':'';
   return `${dt.getFullYear()!==new Date(TODAY).getFullYear()?dt.getFullYear()+'년 ':''}${dt.getMonth()+1}월 ${dt.getDate()}일 (${w})${rel}`;
 }
-function logItem(g){
-  const t = String(g['일시']||''), k = logKind(g), c = String(g['내용']||'');
-  const head = c.match(/^\[(통화|문자)[^\]]*\]/);
-  const body = head ? c.slice(head[0].length).replace(/^\s*\(연락처 저장 후 기록\)/,'').trim() : c;
-  const unit = g['동'] ? `<span class="unit" onclick="event.stopPropagation();logMark();openUnit('${esc(g['동'])}','${esc(g['호'])}')">${esc(String(g['동']).replace(/동$/,''))}-${esc(g['호'])}</span>` : '';
-  const tag = k==='수신'||k==='발신' ? `<span class="tag ${k==='수신'?'in':'out'}">${k} ${esc((head[0].match(/(\d+분 )?\d+초/)||[''])[0])}</span>`
-            : `<span class="tag">${k==='문자'?'문자':'메모'}</span>`;
-  const one = body.replace(/\*\*/g,'').split('\n').map(x=>x.trim()).filter(Boolean).join(' · ').replace(/^요약:\s*/,'');   // 접힌 상태: 한 줄
-  return `<div class="lg" data-id="${esc(g.ID)}" onclick="${body?'this.classList.toggle(\'open\')':`logMark();editRec('상담기록','${esc(g.ID)}')`}">
-    <div class="top"><span class="tm">${esc(t.slice(11,16))}</span>${tag}<span class="who">${esc(g['대상']||'')}</span>${logHasSum(g)?'<span class="tag sum">요약</span>':''}${unit}${body?'<span class="arr">▼</span>':''}</div>
-    ${body?`<div class="body" data-one="${esc(one)}">${esc(one)}</div>
-    <div class="more"><button class="btn sm" onclick="event.stopPropagation();logMark();editRec('상담기록','${esc(g.ID)}')">수정</button></div>`:''}</div>`;
+function logItem(g){   // 홈 화면 '최근 상담기록'과 같은 모양
+  const t = String(g['일시']||''), c = String(g['내용']||'').replace(/\*\*/g,'').replace(/\s*\n\s*/g,' · ');
+  const go = g['동'] ? `openUnit('${esc(g['동'])}','${esc(g['호'])}')` : `editRec('상담기록','${esc(g.ID)}')`;
+  return `<div class="row" onclick="logMark();${go}">
+      <div class="main"><div class="t">${g['동']?dongName(g['동'])+' '+esc(g['호'])+'호 · ':''}${esc(g['대상']||'')}</div>
+      <div class="s">${esc(t.slice(11,16))} · ${esc(c)}</div></div></div>`;
 }
 function logListHtml(){
   const rows = logRows(), show = rows.slice(0, LOG_F.n);
@@ -621,11 +615,6 @@ function logSet(k,v){ LOG_F[k]=v; LOG_F.n=50; document.getElementById('logCtl').
 function logRefresh(top){ const el=document.getElementById('logList'); if(!el) return; el.innerHTML = logListHtml(); if(top) document.getElementById('sheet').scrollTop=0; }
 let _logT = null;
 function logSearch(v){ clearTimeout(_logT); _logT = setTimeout(()=>{ LOG_F.q=v; LOG_F.n=50; logRefresh(true); }, 180); }
-document.addEventListener('click', e=>{ const lg=e.target.closest('.lg'); if(!lg) return;
-  setTimeout(()=>{ const b=lg.querySelector('.body'); if(!b) return; const g=DB['상담기록'].find(x=>x.ID===lg.dataset.id);
-    if(lg.classList.contains('open') && g){ const c=String(g['내용']||''), h=c.match(/^\[(통화|문자)[^\]]*\]/);
-      b.textContent = (h?c.slice(h[0].length).replace(/^\s*\(연락처 저장 후 기록\)/,''):c).replace(/\*\*/g,'').trim(); }
-    else b.textContent = b.dataset.one; }, 0); });
 function logMark(){ LOG_F.y = document.getElementById('sheet').scrollTop; }
 function fromLogs(){ return SHEET_STACK.length && SHEET_STACK[SHEET_STACK.length-1].t==='logs'; }
 function openLogs(back){
