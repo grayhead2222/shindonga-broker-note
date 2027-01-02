@@ -22,7 +22,7 @@ const HEADERS = {
   '계약':     ['ID', '동', '호', '거래유형', '임대인', '임대인연락처', '임차인', '임차인연락처',
                '보증금', '월세', '계약일', '잔금일', '만료일', '갱신권사용', '재계약상태', '확인일', '메모'],
   '매물':     ['ID', '접수일', '동', '호', '거래유형', '가격', '월세', '의뢰인', '의뢰인연락처',
-               '입주가능일', '상태', '광고', '메모'],
+               '입주가능일', '상태', '광고', '메모', '평형', '네이버매물번호', '노출종료일'],
   '고객':     ['ID', '등록일', '이름', '연락처', '구분', '희망평형', '예산', '월세한도',
                '입주희망일', '상태', '메모'],
   '상담기록': ['ID', '일시', '동', '호', '대상', '내용'],
@@ -722,9 +722,72 @@ function applyContactsToUnits() {
   return n;
 }
 
+/**
+ * 매물 엑셀(네이버 매물현황 등) 일괄 등록. 화면에서 읽은 행을 받아 네이버매물번호로 비교합니다.
+ *  - 같은 번호·같은 가격 → 건너뜀 / 가격만 다름 → 가격을 새 값으로 바꾸고 메모에 이전 가격 남김 / 없는 번호 → 새로 등록
+ *  commit=false 이면 결과만 미리 계산해서 돌려줌 (시트는 바꾸지 않음)
+ */
+function importListings(key, rows, commit) {
+  assertAccess_(key);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = getOrCreate_('매물');
+    ensureCols_(sh, '매물');
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    const col = h => head.indexOf(h);
+    const last = sh.getLastRow();
+    const data = last > 1 ? sh.getRange(2, 1, last - 1, head.length).getValues() : [];
+    const byNo = {};
+    data.forEach((r, i) => { const no = String(r[col('네이버매물번호')] || '').trim(); if (no) byNo[no] = { row: i + 2, r: r }; });
+    const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+    const md = Utilities.formatDate(new Date(), 'Asia/Seoul', 'M/d');
+    const num = v => Number(String(v == null ? '' : v).replace(/[^0-9.]/g, '')) || 0;
+    const won = v => { v = num(v); if (!v) return '-'; const e = Math.floor(v / 10000), m = v % 10000; return (e ? e + '억' : '') + (m ? (e ? ' ' : '') + m.toLocaleString() + '만' : ''); };
+    const res = { added: [], updated: [], same: 0, invalid: [] };
+    const seen = {};
+    const newRows = [];
+    rows.forEach((x, i) => {
+      const no = String(x['네이버매물번호'] || '').trim();
+      if (!no || !x['거래유형'] || !num(x['가격'])) { res.invalid.push(no || ('행 ' + (i + 2))); return; }
+      if (seen[no]) { res.same++; return; }
+      seen[no] = 1;
+      const old = byNo[no];
+      if (!old) {
+        res.added.push({ no: no, type: x['거래유형'], py: x['평형'] || '', price: won(x['가격']) });
+        const rec = Object.assign({}, x, { ID: newId_('L') + String(i).padStart(3, '0'), 상태: x['상태'] || '광고중', 광고: '등록' });
+        newRows.push(head.map(h => toCell_(h, rec[h])));
+        return;
+      }
+      const p0 = num(old.r[col('가격')]), m0 = num(old.r[col('월세')]);
+      const p1 = num(x['가격']), m1 = num(x['월세']);
+      const endCell = x['노출종료일'] || '';
+      if (p0 === p1 && (m0 === m1 || !m1)) {
+        res.same++;
+        if (commit && endCell && col('노출종료일') >= 0) sh.getRange(old.row, col('노출종료일') + 1).setValue(toCell_('노출종료일', endCell));
+        return;
+      }
+      const from = won(p0) + (m0 ? ' / ' + m0 + '만' : ''), to = won(p1) + (m1 ? ' / ' + m1 + '만' : '');
+      res.updated.push({ no: no, type: x['거래유형'], py: x['평형'] || '', from: from, to: to });
+      if (commit) {
+        sh.getRange(old.row, col('가격') + 1).setValue(p1);
+        if (m1) sh.getRange(old.row, col('월세') + 1).setValue(m1);
+        if (endCell && col('노출종료일') >= 0) sh.getRange(old.row, col('노출종료일') + 1).setValue(toCell_('노출종료일', endCell));
+        const memo = String(old.r[col('메모')] || '');
+        sh.getRange(old.row, col('메모') + 1).setValue((memo ? memo + '\n' : '') + md + ' 가격 변경: ' + from + ' → ' + to + ' (엑셀)');
+      }
+    });
+    if (commit && newRows.length) sh.getRange(sh.getLastRow() + 1, 1, newRows.length, head.length).setValues(newRows);
+    res.committed = !!commit;
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /** 앱 화면에서 오는 데이터 요청 (비밀키 확인 후 허용된 함수만 실행) */
 function rpc_(key, fn, args) {
-  const allowed = { getAll: getAll, saveRecord: saveRecord, deleteRecord: deleteRecord };
+  const allowed = { getAll: getAll, saveRecord: saveRecord, deleteRecord: deleteRecord, importListings: importListings };
   if (!allowed[fn]) throw new Error('허용되지 않은 요청: ' + fn);
   return allowed[fn].apply(null, [key].concat(args));
 }

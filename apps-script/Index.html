@@ -635,14 +635,15 @@ function viewList(){
   return `
   <div class="chips">${['진행중','종료','전체'].map(x=>`<button class="chip ${x===LIST_FILTER?'on':''}" onclick="LIST_FILTER='${x}';render()">${x}</button>`).join('')}
     <span style="width:8px"></span>${['전체',...OPTIONS.거래유형].map(x=>`<button class="chip ${x===LIST_TYPE?'on':''}" onclick="LIST_TYPE='${x}';render()">${x}</button>`).join('')}</div>
-  <div class="card"><h2>매물 <span class="cnt">${rows.length}</span><span style="flex:1"></span><button class="btn sm pri" onclick="openForm('매물',{접수일:TODAY,상태:'접수',거래유형:'매매'})">+ 신규 의뢰</button></h2>
+  <div class="card"><h2>매물 <span class="cnt">${rows.length}</span><span style="flex:1"></span>${IS_APP?'':`<button class="btn sm" onclick="document.getElementById('xlsIn').click()">엑셀 올리기</button>`}<button class="btn sm pri" onclick="openForm('매물',{접수일:TODAY,상태:'접수',거래유형:'매매'})">+ 신규 의뢰</button></h2>
+  <input type="file" id="xlsIn" accept=".xlsx,.xls,.csv" style="display:none" onchange="xlsPick(this)">
   ${rows.length?rows.map(l=>{
     const info = unitInfo(l['동'],l['호'])||{};
     const m = matchClients(l).length;
     return `<div class="row" onclick="openListing('${esc(l.ID)}')">
       <span class="pill ${ACTIVE_LISTING.includes(l['상태'])?'p-sale':'p-gray'}">${esc(l['상태'])}</span>
-      <div class="main"><div class="t">${dongName(l['동'])} ${esc(l['호'])}호 · ${esc(l['거래유형'])} ${price(l)}</div>
-      <div class="s">${unitPy(l['동'],l['호'])?esc(unitPy(l['동'],l['호']))+'평 · ':''}${esc(l['접수일'])} 접수 · ${esc(l['의뢰인']||'')}${l['입주가능일']?' · 입주 '+esc(l['입주가능일']):''}${l['광고']==='등록'?' · 광고중':''}</div></div>
+      <div class="main"><div class="t">${lUnit(l)} · ${esc(l['거래유형'])} ${price(l)}</div>
+      <div class="s">${lPy(l)?esc(lPy(l))+'평 · ':''}${esc(l['접수일'])} 접수 · ${esc(l['의뢰인']||'')}${l['입주가능일']?' · 입주 '+esc(l['입주가능일']):''}${l['광고']==='등록'?' · 광고중':''}</div></div>
       ${m?`<span class="pill p-lease">고객 ${m}</span>`:''}</div>`;}).join(''):'<div class="empty">매물이 없습니다.</div>'}</div>`;
 }
 function openListing(id){
@@ -650,15 +651,82 @@ function openListing(id){
   setCtx({t:'listing',id});
   const info = unitInfo(l['동'],l['호'])||{};
   const ms = matchClients(l);
-  showSheet(`<div class="hd"><h3>${dongName(l['동'])} ${esc(l['호'])}호 ${esc(l['거래유형'])}</h3><button class="x" onclick="closeSheet()">✕</button></div>
-   <div class="kv"><div>가격</div><div><b>${price(l)}</b></div><div>평형</div><div>${unitPy(l['동'],l['호'])?esc(unitPy(l['동'],l['호']))+'평':'-'}</div>
+  showSheet(`<div class="hd"><h3>${lUnit(l)} ${esc(l['거래유형'])}</h3><button class="x" onclick="closeSheet()">✕</button></div>
+   <div class="kv"><div>가격</div><div><b>${price(l)}</b></div><div>평형</div><div>${lPy(l)?esc(lPy(l))+'평':'-'}</div>${l['네이버매물번호']?`<div>네이버</div><div>${esc(l['네이버매물번호'])}${l['노출종료일']?' · 노출 '+esc(l['노출종료일'])+'까지':''}</div>`:''}
    <div>상태</div><div>${esc(l['상태'])} ${l['광고']?'· 광고 '+esc(l['광고']):''}</div><div>의뢰인</div><div>${esc(l['의뢰인']||'-')} ${tel(l['의뢰인연락처'])}</div>
    <div>접수일</div><div>${esc(l['접수일']||'-')}</div><div>입주가능</div><div>${esc(l['입주가능일']||'-')}</div>${l['메모']?`<div>메모</div><div>${esc(l['메모'])}</div>`:''}</div>
    <div class="btns">${OPTIONS.매물상태.map(x=>`<button class="btn sm ${x===l['상태']?'pri':''}" onclick="quickSet('매물','${esc(id)}','상태','${x}')">${x}</button>`).join('')}</div>
    <div class="sec"><h4>조건 맞는 고객 (${ms.length})</h4>${ms.length?ms.map(k=>`<div class="hist">${esc(k['이름'])} ${tel(k['연락처'])} · ${esc(k['구분'])} 예산 ${won(k['예산'])||'-'}${k['월세한도']?' / 월 '+k['월세한도']+'만':''}${k['희망평형']?' · '+esc(k['희망평형'])+'평':''}</div>`).join(''):'<div class="empty">없음</div>'}</div>
-   <div class="btns"><button class="btn pri" onclick="editRec('매물','${esc(id)}')">수정</button><button class="btn" onclick="openUnit('${esc(l['동'])}','${esc(l['호'])}')">세대 보기</button></div>`);
+   <div class="btns"><button class="btn pri" onclick="editRec('매물','${esc(id)}')">수정</button>${l['동']?`<button class="btn" onclick="openUnit('${esc(l['동'])}','${esc(l['호'])}')">세대 보기</button>`:''}</div>`);
 }
+function lPy(l){ return unitPy(l['동'],l['호']) || pyNum(l['평형']||''); }
+function lUnit(l){ return l['동'] ? `${dongName(l['동'])} ${esc(l['호'])}호` : '동·호 미정'; }
 function quickSet(sheet,id,field,val){ save(sheet,{ID:id,[field]:val},field+': '+val).catch(()=>{}); }
+
+/* ═════════════ 매물 엑셀 일괄 등록 (네이버 매물현황) ═════════════ */
+let XLS_ROWS = null, XLS_SKIP = null;
+function loadXLSX(){
+  if(window.XLSX) return Promise.resolve();
+  return new Promise((res,rej)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload=()=>res(); sc.onerror=()=>rej(new Error('엑셀 읽기 도구를 불러오지 못했습니다')); document.head.appendChild(sc); });
+}
+function wonToMan(t){   // "40억 5,000만원" → 405000 (만원)
+  t = String(t||'').replace(/[,\s원]/g,''); let v=0; const e=t.match(/([\d.]+)억/); if(e) v += Math.round(Number(e[1])*10000);
+  const m=t.match(/억?([\d.]+)만/); if(m) v += Number(m[1]); else if(!e && /^\d+$/.test(t)) v = Number(t);
+  return v;
+}
+function areaPy(t){ const a=Number(String(t||'').replace(/[^\d.]/g,'')); if(!a) return ''; return a<120?31:a<165?46:a<200?55:69; }   // 신동아 공급면적 → 평형
+function xlsMap(list){
+  const rows=[], skip={종료:0, 다른단지:0};
+  list.forEach(r=>{
+    const no=String(r['매물번호']||'').trim(); if(!no) return;
+    if(!String(r['단지명']||'').includes('신동아')){ skip.다른단지++; return; }
+    if(String(r['상태']||'').trim()!=='노출 중'){ skip.종료++; return; }
+    const [dep, mon] = String(r['가격정보']||'').split('/');
+    const 가격 = wonToMan(dep), 월세 = mon ? wonToMan(mon) : '';
+    const type = String(r['거래유형']||'').trim();
+    const area = String(r['면적정보']||'').replace(/공급면적\s*/,'');
+    rows.push({ 네이버매물번호:no, 접수일:String(r['등록일']||'').slice(0,10), 거래유형:type, 가격, 월세, 평형:areaPy(area),
+      노출종료일:String(r['노출종료일']||'').slice(0,10), 상태:'광고중',
+      메모:`네이버 매물 (${r['CP명']||'네이버'}) · 공급 ${area}` + (type==='월세'&&!mon?' · 월세 금액 확인 필요':'') });
+  });
+  return {rows, skip};
+}
+async function xlsPick(inp){
+  const f = inp.files && inp.files[0]; inp.value=''; if(!f) return;
+  toast('엑셀 읽는 중…');
+  try{
+    await loadXLSX();
+    const wb = XLSX.read(await f.arrayBuffer(), {type:'array'});
+    const ws = wb.Sheets['매물'] || wb.Sheets[wb.SheetNames[0]];
+    const list = XLSX.utils.sheet_to_json(ws, {raw:false, defval:''});
+    if(!list.length || !('매물번호' in list[0]) || !('가격정보' in list[0])) throw new Error('네이버 매물현황 엑셀 형식이 아닙니다 (매물번호·가격정보 칸이 필요)');
+    const {rows, skip} = xlsMap(list);
+    XLS_ROWS = rows; XLS_SKIP = skip;
+    if(!rows.length) throw new Error('올릴 매물이 없습니다 (노출 중인 신동아 매물 0건)');
+    const r = await call('importListings', rows, false);
+    xlsPreview(r, f.name);
+  }catch(e){ toast(String(e.message||e)); }
+}
+function xlsLine(x, tail){ return `<div class="row" style="cursor:default"><div class="main"><div class="t">${esc(x.type)} ${x.py?esc(x.py)+'평 ':''}· ${tail}</div><div class="s">네이버 ${esc(x.no)}</div></div></div>`; }
+function xlsPreview(r, name){
+  const sk = XLS_SKIP||{};
+  showSheet(`<div class="hd"><h3>엑셀 올리기 확인</h3><button class="x" onclick="closeSheet()">✕</button></div>
+   <div class="empty" style="text-align:left;padding:0 0 8px">${esc(name)} · 노출 중인 신동아 매물 ${XLS_ROWS.length}건${sk.종료?` (노출 종료 등 ${sk.종료}건 제외)`:''}${sk.다른단지?` (다른 단지 ${sk.다른단지}건 제외)`:''}</div>
+   <div class="kv"><div>새로 등록</div><div><b>${r.added.length}건</b></div><div>가격 변경</div><div><b>${r.updated.length}건</b></div><div>이미 있음</div><div>${r.same}건 (건너뜀)</div>${r.invalid.length?`<div>오류</div><div>${r.invalid.length}건 (가격·유형 없음)</div>`:''}</div>
+   ${r.updated.length?`<div class="sec"><h4>가격 변경 (${r.updated.length})</h4>${r.updated.map(x=>xlsLine(x, esc(x.from)+' → <b>'+esc(x.to)+'</b>')).join('')}</div>`:''}
+   ${r.added.length?`<div class="sec"><h4>새로 등록 (${r.added.length})</h4>${r.added.map(x=>xlsLine(x, esc(x.price))).join('')}</div>`:''}
+   <div class="btns" style="position:sticky;bottom:-16px;background:#fff;padding:10px 0"><button class="btn pri" style="flex:1" ${r.added.length+r.updated.length?'':'disabled'} onclick="xlsCommit(this)">${r.added.length+r.updated.length?`등록하기 (${r.added.length+r.updated.length}건)`:'바뀐 것 없음'}</button><button class="btn" onclick="closeSheet()">취소</button></div>`);
+  setCtx({t:'form'});
+}
+async function xlsCommit(btn){
+  btn.disabled = true; btn.textContent = '등록 중…';
+  try{
+    const r = await call('importListings', XLS_ROWS, true);
+    closeSheet(); toast(`매물 ${r.added.length}건 등록 · 가격 ${r.updated.length}건 변경`);
+    VIEW='list'; LIST_FILTER='진행중'; await reload(true);
+  }catch(e){ btn.disabled=false; btn.textContent='다시 시도'; toast('등록 실패: '+(e.message||e)); }
+}
 
 /* ═════════════ 고객 & 매칭 ═════════════ */
 const TYPE_MAP = {매수:['매매'], 전세:['전세'], 월세:['월세','반전세']};
@@ -671,7 +739,7 @@ function matchOk(k,l){
   if(k['예산'] && man(l['가격']) > man(k['예산'])) return false;
   if(k['월세한도'] && Number(l['월세']) > Number(k['월세한도'])) return false;
   const info = unitInfo(l['동'],l['호'])||{};
-  return pyeongOk(k['희망평형'], unitPy(l['동'],l['호']));
+  return pyeongOk(k['희망평형'], lPy(l));
 }
 function matchClients(l){ if(!ACTIVE_LISTING.includes(l['상태'])) return []; return DB['고객'].filter(k=>k['상태']==='활성' && matchOk(k,l)); }
 function matchListings(k){ return DB['매물'].filter(l=>ACTIVE_LISTING.includes(l['상태']) && matchOk(k,l)); }
@@ -692,7 +760,7 @@ function openClient(id){
   showSheet(`<div class="hd"><h3>${esc(k['이름'])} · ${esc(k['구분'])}</h3><button class="x" onclick="closeSheet()">✕</button></div>
    <div class="kv"><div>연락처</div><div>${tel(k['연락처'])}</div><div>예산</div><div>${won(k['예산'])||'-'}${k['월세한도']?' / 월 '+k['월세한도']+'만':''}</div>
    <div>희망평형</div><div>${esc(k['희망평형']||'무관')}</div><div>입주희망</div><div>${esc(k['입주희망일']||'-')}</div><div>상태</div><div>${esc(k['상태'])}</div>${k['메모']?`<div>메모</div><div>${esc(k['메모'])}</div>`:''}</div>
-   <div class="sec"><h4>조건 맞는 매물 (${ms.length})</h4>${ms.length?ms.map(l=>`<div class="hist" onclick="openListing('${esc(l.ID)}')"><b>${dongName(l['동'])} ${esc(l['호'])}호</b> ${esc(l['거래유형'])} ${price(l)} · ${esc(l['상태'])}</div>`).join(''):'<div class="empty">없음</div>'}</div>
+   <div class="sec"><h4>조건 맞는 매물 (${ms.length})</h4>${ms.length?ms.map(l=>`<div class="hist" onclick="openListing('${esc(l.ID)}')"><b>${lUnit(l)}</b> ${lPy(l)?esc(lPy(l))+'평 ':''}${esc(l['거래유형'])} ${price(l)} · ${esc(l['상태'])}</div>`).join(''):'<div class="empty">없음</div>'}</div>
    <div class="btns"><button class="btn pri" onclick="editRec('고객','${esc(id)}')">수정</button>
    <button class="btn" onclick="openForm('상담기록',{일시:nowStr(),대상:'고객 ${esc(k['이름'])}'})">+ 상담</button></div>`);
 }
@@ -755,7 +823,7 @@ function searchResults(){
   out += sec('계약', DB['계약'].filter(hit), c=>`<div class="row" onclick="openUnit('${esc(c['동'])}','${esc(c['호'])}')"><span class="pill p-gray">${esc(c['거래유형'])}</span><div class="main"><div class="t">${dongName(c['동'])} ${esc(c['호'])}호</div><div class="s">${esc(c['임대인']||'')} → ${esc(c['임차인']||'')} · ${esc(c['만료일']||c['잔금일']||'')}</div></div></div>`);
   out += sec('세대', units, u=>unitRow(String(u['동']).replace(/동$/,''), String(u['호'])));
   out += sec('관련 연락처', (DB['연락처']||[]).filter(hit), p=>`<div class="row" onclick="openUnit('${esc(p['동'])}','${esc(p['호'])}')"><span class="pill p-gray">연락처</span><div class="main"><div class="t">${p['동']?dongName(p['동'])+' '+esc(p['호'])+'호 · ':''}${esc([p['이름'],p['역할'],p['관계']].filter(Boolean).join(' '))}</div><div class="s">${esc(p['연락처']||'')}</div></div></div>`);
-  out += sec('매물', DB['매물'].filter(hit), l=>`<div class="row" onclick="openListing('${esc(l.ID)}')"><span class="pill p-sale">${esc(l['상태'])}</span><div class="main"><div class="t">${dongName(l['동'])} ${esc(l['호'])}호 · ${esc(l['거래유형'])} ${price(l)}</div><div class="s">${esc(l['의뢰인']||'')}</div></div></div>`);
+  out += sec('매물', DB['매물'].filter(hit), l=>`<div class="row" onclick="openListing('${esc(l.ID)}')"><span class="pill p-sale">${esc(l['상태'])}</span><div class="main"><div class="t">${lUnit(l)} · ${esc(l['거래유형'])} ${price(l)}</div><div class="s">${lPy(l)?esc(lPy(l))+'평 · ':''}${esc(l['의뢰인']||'')}</div></div></div>`);
   out += sec('고객', DB['고객'].filter(hit), k=>`<div class="row" onclick="openClient('${esc(k.ID)}')"><span class="pill p-lease">${esc(k['구분'])}</span><div class="main"><div class="t">${esc(k['이름'])}</div><div class="s">${esc(k['연락처']||'')}</div></div></div>`);
   out += sec('상담기록', DB['상담기록'].filter(hit), g=>`<div class="row" onclick="openUnit('${esc(g['동'])}','${esc(g['호'])}')"><span class="pill p-gray">상담</span><div class="main"><div class="t">${g['동']?dongName(g['동'])+' '+esc(g['호'])+'호 · ':''}${esc(g['대상']||'')}</div><div class="s">${esc(g['일시'])} · ${esc(g['내용'])}</div></div></div>`);
   return out || '<div class="card"><div class="empty">결과가 없습니다.</div></div>';
@@ -968,7 +1036,15 @@ const Demo = (()=>{
   return {
     getAll: ()=>JSON.parse(JSON.stringify(db)),
     saveRecord: (sheet, rec)=>{ if(sheet!=='세대정보' && !rec.ID) rec.ID='N'+Date.now(); return rec; },
-    deleteRecord: ()=>true
+    deleteRecord: ()=>true,
+    importListings: (rows, commit)=>{ const by={}; db['매물'].forEach(l=>{ if(l['네이버매물번호']) by[l['네이버매물번호']]=l; });
+      const w=v=>{v=Number(v)||0; const e=Math.floor(v/10000),m=v%10000; return (e?e+'억':'')+(m?(e?' ':'')+m.toLocaleString()+'만':'');};
+      const res={added:[],updated:[],same:0,invalid:[]};
+      rows.forEach((x,i)=>{ const o=by[x.네이버매물번호];
+        if(!o){ res.added.push({no:x.네이버매물번호,type:x.거래유형,py:x.평형,price:w(x.가격)}); if(commit) db['매물'].push(Object.assign({ID:'NX'+Date.now()+i,광고:'등록'},x)); }
+        else if(Number(o['가격'])===Number(x.가격)) res.same++;
+        else { res.updated.push({no:x.네이버매물번호,type:x.거래유형,py:x.평형,from:w(o['가격']),to:w(x.가격)}); if(commit){ o['가격']=x.가격; } } });
+      return res; }
   };
 })();
 
